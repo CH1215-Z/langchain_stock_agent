@@ -22,10 +22,22 @@ python run.py                                        # 키 없이: 대본 모델
 python run.py --model anthropic:claude-sonnet-4-5    # 진짜 LLM (ANTHROPIC_API_KEY)
 python run.py --profile profile_원판절약.json         # 선호를 바꿔 다시 실행
 python run.py --ask                                  # 발주 승인을 터미널에서 직접
-python tests/test_scenario.py                        # 시험
+python tests/test_scenario.py                        # 시험 (시나리오 + 사용량)
 ```
 LangSmith에 남기려면 `LANGSMITH_TRACING=true`, `LANGSMITH_API_KEY`를 설정하세요. 따로 설정하지 않아도 `runs/trace_*.jsonl`에
 이벤트 → 관문 판정 → 도구 호출·결과 → 승인 결정 → 실제 행동/보류 사유가 한 줄씩 남습니다.
+
+## 사용량 계산 (① — `agent/usage.py`)
+Cutting Pro 작업 기록(csv/xlsx)으로 원판 종류별 하루 사용량을 계산합니다. `db/03_views.sql`의 `V_USAGE_RATE`와 같은 계산이고,
+`db/02_data.sql`의 실제 기록으로 같은 숫자가 나오는지 시험합니다.
+```
+python -m agent.usage samples/작업기록_예시.csv                  # 표로 보기 (가상 기록)
+python -m agent.usage samples/작업기록_예시.csv profile.json     # profile 설정으로
+```
+- 필수 칸: `start, simulation, glass_x, glass_y, thickness` (있으면 `test_mode`, `machine`도 씀)
+- 시뮬레이션·시험 모드 줄은 뺌
+- 설정(`profile.json`, 기획(A)이 정할 값 R1·R8 — `docs/06_규칙표_구성안.md`):
+  `사용량_기간_일`(14), `사용량_기준`(`기계가 돈 날` 또는 `달력일`), `잔재_짧은변_mm`(0 = 잔재도 셈). 괄호는 지금 기본값 = db 뷰와 같은 동작.
 
 ## 예제 시나리오 (`scenario.json`, `samples/`)
 | 이벤트 | 입력 | 결과 |
@@ -41,6 +53,8 @@ LangSmith에 남기려면 `LANGSMITH_TRACING=true`, `LANGSMITH_API_KEY`를 설�
 
 ## 구성
 - `agent/shop.py`: 변환기 csv 읽기(Cutting Pro `OrderImport`와 같은 칸 이름·규칙), 재고, 상태, 원판 수 어림, 판단 관문
+- `agent/io.py`: csv(UTF-8/CP949)·xlsx 표 읽기, 날짜·치수 읽기 (demo에서 옮김)
+- `agent/usage.py`: 작업 기록 → 원판 종류별 하루 사용량 (①)
 - `agent/build.py`: Deep Agent(`create_deep_agent`), 도구 7개, `interrupt_on={"request_purchase": ...}`
 - `agent/offline_model.py`: 키 없이 흐름을 확인하는 대본 모델(시험·시연용, 제출 심사용 아님)
 - `run.py`: 이벤트 재생, 승인 처리, 기록

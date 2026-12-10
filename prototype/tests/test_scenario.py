@@ -39,4 +39,7 @@ def test_profile_changes_behaviour():
 if __name__ == "__main__":
     test_scenario()
     test_profile_changes_behaviour()
+    import test_usage                                                                   # ① 사용량 계산
+    for t in test_usage.TESTS:
+        t()
     print("ok")
