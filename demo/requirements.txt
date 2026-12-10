@@ -1,0 +1,3 @@
+deepagents>=0.5.4
+langchain-openai
+openpyxl>=3.1
