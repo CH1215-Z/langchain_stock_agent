@@ -77,7 +77,7 @@ def handle(event: dict, state: shop.State, profile: dict, model, ask: bool) -> d
 
     rec["도구"] = trace_of(result["messages"])
     rec["행동"] = run.actions
-    rec["최종"] = result["messages"][-1].content
+    rec["최종"] = result["messages"][-1].text   # 생각(thinking) 블록 빼고 글만
     state.put_order(run.oid, event["파일"], run.rows)
     state.save()
     return rec

@@ -3,7 +3,7 @@
 > 작업을 시작할 때 읽고, 끝날 때 맨 위 "기록"에 한 줄 추가 + 아래 칸들을 고친다. (사람·Claude 앱·Claude Code 공통)
 
 ## 기록 (최신이 위)
-- 2026-12-10 Claude Code(클라우드): Haiku 비교 시도 — 대본 모델 시험은 통과, 진짜 Haiku는 **API 키가 없어 못 돌림**(클라우드 환경에 ANTHROPIC_API_KEY 없음). 비교는 아직 안 함
+- 2026-12-10 Claude Code(클라우드): **Haiku 5.5로 시나리오 6개 실행 — 대본 모델과 결과 같음**(관문·승인/거절·행동·발주 수량). 차이는 아래 'Haiku 비교'. run.py 최종 답 기록에 thinking 블록이 섞이던 것 고침(`.content`→`.text`)
 - 2026-12-10 Claude 앱: **git 기록 재작성** — 팀원 업로드 커밋 안의 원본 엑셀을 값만 남긴 파일로 바꿈. 모든 커밋 번호가 바뀌었으니, 12:55 이전에 clone 받은 사람은 다시 clone (아래 '기록 재작성 후')
 - 2026-12-10 Claude 앱: README에 "git으로 올리는 방법" 추가 (GitHub Desktop·명령줄, 엑셀 예제는 외부 연결 끊고 `git add -f`)
 - 2026-12-10 Claude 앱: demo/ 검토·정리 — `주문서예제_변환전.xlsx`를 값만 남긴 파일로 교체(다른 회사 내부 경로·자료가 숨은 외부 연결 107개로 들어 있었음), 시뮬레이션·시험 모드 기록 제외, 기본 모델 Claude Haiku로(GPT는 DEMO_MODEL), python-dotenv 없을 때도 실행, README 정리
@@ -11,7 +11,7 @@
 
 ## 지금 상태
 - `demo/` (팀원): 변환 후 주문서·작업 기록·현재고를 읽어 원판 필요 매수와 부족을 계산, `--agent`면 Deep Agent가 요약. 입력 검증·xlsx 읽기가 좋음. 이벤트·관문·침묵·승인·기록은 없음 → prototype 구조에 합칠 예정
-- `prototype/`: 주문 파일 도착 → 중복·정정 판별 → 원판 부족 계산(어림) → 작업표·커팅프로 가져오기 csv → 부족하면 승인 후 발주. 대본 모델로 시나리오 6개 통과 (`python tests/test_scenario.py`). **진짜 LLM으로는 아직 안 돌려봄.**
+- `prototype/`: 주문 파일 도착 → 중복·정정 판별 → 원판 부족 계산(어림) → 작업표·커팅프로 가져오기 csv → 부족하면 승인 후 발주. 대본 모델로 시나리오 6개 통과 (`python tests/test_scenario.py`). Haiku 5.5로도 6개 모두 같은 결과(12/10).
 - `db/`: Oracle 테이블 11개 + 실제 작업 기록 589줄(실제 사용 455장) + 소진 예측 뷰. SQLite로 옮겨 실행 확인만 함(실제 Oracle 미확인).
 - 화이트보드(유스케이스 ①~⑧): https://claude.ai/artifact/LdDYAzMFqFcssWZSufdHY3 (C 계정 소유, 팀원에겐 Share 또는 PNG로 공유)
 
@@ -37,7 +37,17 @@
 4. demo의 입력 검증·xlsx 읽기를 prototype 도구로 합치기 (C, 팀원과 같이)
 
 ## Claude Code에 부탁
-- (12/10 시도: 클라우드 세션엔 키가 없어 막힘 — 환경 변수 `ANTHROPIC_API_KEY`를 넣거나 C의 PC에서 실행) C의 PC에서 `.env`에 키를 넣고 `python run.py --model anthropic:claude-haiku-5-5`로 시제품을 한 번 돌려, 대본 모델과 같은 결과(시나리오 6개)가 나오는지 확인하고 차이를 여기에 적어줘.
+- (비어 있음) — 12/10 Haiku 비교 끝남
+
+## Haiku 비교 (12/10, `run.py --model anthropic:claude-haiku-5-5`, 긴급 우선)
+- 같음: 6개 이벤트의 관문 판정, 승인/거절, 행동(E3 8T 4장 발주, E4 5T 8장 거절→보류, 8T는 다시 안 물음), 침묵 3건(E2·E5·E6). 시험 조건 전부 만족
+- 다름 1 (도구 순서): E1·E4에서 `compare_with_previous`를 안 부름(신규 주문이라 비교할 이전 주문 없음 — 문제 없음). E4는 `request_purchase`를 `write_worksheet`보다 먼저 부름
+- 다름 2 (글): 발주 사유·작업표 메모·보류 사유가 대본보다 길고 구체적(주문 번호, 바뀐 줄, 원판 규격). 숫자는 도구 결과와 같음
+- 확인할 점 (A): E3 작업표 메모에 "발주 요청함(반장 승인 필요)"처럼 승인 전 상태가 적힘 — 작업표를 승인 전에 쓰기 때문. 승인 후 상태를 작업표에 다시 적을지 정할 것
+- 고친 것: 최종 답이 thinking 블록 째로 기록되던 문제(E3) → `run.py`에서 글만 기록
+- 클라우드 실행: 환경 설정에 `ANTHROPIC_API_KEY` 이름을 못 써서 `AGENT_API_KEY`에 둠. 이 세션은 `ANTHROPIC_BASE_URL`이 따로 잡혀 있어 아래처럼 실행
+  `ANTHROPIC_API_KEY="$AGENT_API_KEY" ANTHROPIC_BASE_URL=https://api.anthropic.com python run.py --model anthropic:claude-haiku-5-5`
+- 다음: 원판 절약 선호로 Haiku 한 번, 최종 비교 때 Sonnet 5.5
 
 ## Claude 앱에 부탁
 - (비어 있음)
