@@ -19,10 +19,11 @@
 ```
 pip install -r requirements.txt
 python run.py                                        # 키 없이: 대본 모델로 흐름 재생
-python run.py --model anthropic:claude-sonnet-4-5    # 진짜 LLM (ANTHROPIC_API_KEY)
+python run.py --model anthropic:claude-haiku-5-5     # 진짜 LLM (저장소 루트 .env 의 ANTHROPIC_API_KEY)
 python run.py --profile profile_원판절약.json         # 선호를 바꿔 다시 실행
 python run.py --ask                                  # 발주 승인을 터미널에서 직접
-python tests/test_scenario.py                        # 시험
+python tests/test_scenario.py                        # 시험 (대본 모델)
+python tests/test_scenario.py --model anthropic:claude-haiku-5-5   # 진짜 LLM이 대본과 같은 결과인지 항목별 비교
 ```
 LangSmith에 남기려면 `LANGSMITH_TRACING=true`, `LANGSMITH_API_KEY`를 설정하세요. 따로 설정하지 않아도 `runs/trace_*.jsonl`에
 이벤트 → 관문 판정 → 도구 호출·결과 → 승인 결정 → 실제 행동/보류 사유가 한 줄씩 남습니다.
