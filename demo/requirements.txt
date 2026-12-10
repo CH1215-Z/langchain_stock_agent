@@ -1,3 +1,5 @@
 deepagents>=0.5.4
-langchain-openai
+langchain-anthropic
 openpyxl>=3.1
+python-dotenv
+# GPT를 쓸 때만: langchain-openai

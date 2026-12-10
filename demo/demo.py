@@ -6,8 +6,14 @@ import os
 from collections import Counter, defaultdict
 from datetime import date, datetime
 from pathlib import Path
-from dotenv import load_dotenv
-load_dotenv(dotenv_path="./.env")
+try:  # .env 가 있으면 키를 읽음 (데모 폴더 또는 저장소 루트)
+    from dotenv import load_dotenv
+    for env in (Path(__file__).with_name(".env"), Path(__file__).resolve().parents[1] / ".env"):
+        if env.exists():
+            load_dotenv(env)
+            break
+except ImportError:
+    pass
 
 
 SAMPLE_LOG = """start,simulation,glass_x,glass_y,thickness
@@ -127,9 +133,11 @@ def forecast(args):
 
     historical = Counter()
     for row in logs:
-        if whole(row["simulation"], 0) == args.production_flag:
-            key = (work_day(row["start"]), *(measure(row[col]) for col in ("glass_x", "glass_y", "thickness")))
-            historical[key] += 1
+        # 시뮬레이션·시험 모드는 원판을 쓰지 않으므로 뺀다 (test_mode 열이 없는 로그는 시뮬레이션만 봄)
+        if whole(row["simulation"], 0) != 0 or whole(row.get("test_mode") or 0, 0) != 0:
+            continue
+        key = (work_day(row["start"]), *(measure(row[col]) for col in ("glass_x", "glass_y", "thickness")))
+        historical[key] += 1
 
     stock = {}
     for row in inventory:
@@ -173,7 +181,7 @@ def forecast(args):
         ],
         "예상_재고": predictions,
         "계산_조건": {
-            "실가공_simulation_값": args.production_flag,
+            "제외": "simulation=1 또는 test_mode=1 (원판을 쓰지 않음)",
             "절단_간격_mm": args.gap_mm, "가장자리_여유_mm": args.trim_mm,
             "배치": "높이 우선 행 배치, 회전 없음",
             "현재고": "과거 작업 차감이 반영된 주문 처리 전 기준",
@@ -191,7 +199,7 @@ def run_agent(args):
         return result
 
     agent = create_deep_agent(
-        model=os.getenv("DEMO_MODEL", "openai:gpt-4.1-mini"),
+        model=os.getenv("DEMO_MODEL", "anthropic:claude-haiku-5-5"),
         tools=[calculate_inventory],
         system_prompt=(
             "현장 반장의 유리 재고를 검토한다. 항상 calculate_inventory를 호출한다. "
@@ -207,7 +215,6 @@ def main():
     parser = argparse.ArgumentParser(description="떨어지기 전에 | 유리 원판 재고 데모")
     for kind in ("log", "orders", "stock"):
         parser.add_argument(f"--{kind}", type=Path)
-    parser.add_argument("--production-flag", type=int, choices=(0, 1), default=0)
     parser.add_argument("--gap-mm", type=float, default=3)
     parser.add_argument("--trim-mm", type=float, default=5)
     parser.add_argument("--agent", action="store_true")
