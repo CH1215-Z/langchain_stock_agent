@@ -3,6 +3,7 @@
 > 작업을 시작할 때 `AGENTS.md`와 이 파일을 읽고, 시작하면 "작업 중" 표에 한 줄 추가(바로 push), 끝나면 그 줄을 지우고 맨 위 "기록"에 한 줄 + 아래 칸들을 고친다. (사람·모든 AI 공통)
 
 ## 기록 (최신이 위)
+- 2026-12-10 C/Claude Code: **① 사용량 계산** — `prototype/agent/usage.py`(작업 기록 → 원판별 하루 사용량), `agent/io.py`(csv·xlsx 읽기, demo에서 옮김), 시험 `tests/test_usage.py`(db 뷰와 같은 숫자 확인), 가상 기록 `samples/작업기록_예시.csv`. 기간·기준·잔재는 profile 설정
 - 2026-12-10 C/Claude Code: `AGENTS.md`(모든 AI 공통 규칙, "작업 중" 표로 자리 잡기) 추가, `CLAUDE.md`·`GEMINI.md`는 AGENTS.md를 가리키게 함. `docs/06_규칙표_구성안.md`·`.pdf`(규칙표 초안 R1~R9 + ①~④ 구성안) 추가
 - 2026-12-10 Claude Code(클라우드): **Haiku 5.5로 시나리오 6개 실행 — 대본 모델과 결과 같음**(관문·승인/거절·행동·발주 수량). 차이는 아래 'Haiku 비교'. run.py 최종 답 기록에 thinking 블록이 섞이던 것 고침(`.content`→`.text`)
 - 2026-12-10 Claude 앱: **git 기록 재작성** — 팀원 업로드 커밋 안의 원본 엑셀을 값만 남긴 파일로 바꿈. 모든 커밋 번호가 바뀌었으니, 12:55 이전에 clone 받은 사람은 다시 clone (아래 '기록 재작성 후')
@@ -13,11 +14,11 @@
 ## 작업 중 (시작할 때 한 줄 추가 → 바로 push, 끝나면 지우기 — `AGENTS.md` 2장)
 | 누구 (사람 / AI) | 무엇 | 건드리는 파일·폴더 | 브랜치 | 시작 |
 |---|---|---|---|---|
-| C / Claude Code (클라우드) | ① 사용량 계산 | `prototype/agent/usage.py`, `prototype/agent/io.py`, `prototype/tests/`, `prototype/samples/`, `prototype/profile*.json` | `c/usage` | 12/10 16:49 |
+| (비어 있음) | | | | |
 
 ## 지금 상태
 - `demo/` (팀원): 변환 후 주문서·작업 기록·현재고를 읽어 원판 필요 매수와 부족을 계산, `--agent`면 Deep Agent가 요약. 입력 검증·xlsx 읽기가 좋음. 이벤트·관문·침묵·승인·기록은 없음 → prototype 구조에 합칠 예정
-- `prototype/`: 주문 파일 도착 → 중복·정정 판별 → 원판 부족 계산(어림) → 작업표·커팅프로 가져오기 csv → 부족하면 승인 후 발주. 대본 모델로 시나리오 6개 통과 (`python tests/test_scenario.py`). Haiku 5.5로도 6개 모두 같은 결과(12/10).
+- `prototype/`: ① 사용량 계산 완료(`python -m agent.usage samples/작업기록_예시.csv`, db `V_USAGE_RATE`와 같은 숫자). 아직 관문·발주에는 안 쓰임(②에서 연결). 주문 파일 도착 → 중복·정정 판별 → 원판 부족 계산(어림) → 작업표·커팅프로 가져오기 csv → 부족하면 승인 후 발주. 대본 모델로 시나리오 6개 통과 (`python tests/test_scenario.py`). Haiku 5.5로도 6개 모두 같은 결과(12/10).
 - `db/`: Oracle 테이블 11개 + 실제 작업 기록 589줄(실제 사용 455장) + 소진 예측 뷰. SQLite로 옮겨 실행 확인만 함(실제 Oracle 미확인).
 - 화이트보드(유스케이스 ①~⑧): https://claude.ai/artifact/LdDYAzMFqFcssWZSufdHY3 (C 계정 소유, 팀원에겐 Share 또는 PNG로 공유)
 
@@ -32,15 +33,15 @@
 ## 정할 것 (담당)
 - [ ] **주 시연 업종: 유리 공장 vs 매장** (A, 12/11) — `docs/02_방향.md`
 - [ ] 판단 규칙표 (A, 12/11): 초안 `docs/06_규칙표_구성안.pdf`의 R1~R9 "A 결정" 칸 + 작업표 발주 상태 가/나/다
-- [ ] (유리일 경우) 잔재 기준 = 짧은 변 1000mm 미만이 맞는지 (C) — demo는 아직 잔재(400×450 등)도 원판 사용으로 셈
+- [ ] (유리일 경우) 잔재 기준 = 짧은 변 1000mm 미만이 맞는지 (A, R8) — **실제 기록 455장 중 51장(11%)이 1000mm 미만**이라 사용량에 영향이 큼. 지금 기본값은 잔재도 셈(`잔재_짧은변_mm: 0`), 정해지면 profile 값만 바꾸면 됨
 - [ ] 재고를 재질(브론즈사틴 등)별로 볼지, 두께·크기만 볼지 (A) — demo는 재질별, prototype·db는 두께·크기
 - [ ] 저장소를 공개로 돌릴 때 `db/02_data.sql`(실제 기계 기록) 포함 여부 (C, 제출 전)
 
 ## 다음 할 일
 1. 팀원 두 명 초대 수락 → clone → `cd prototype && python run.py`로 실행 확인 (B, 오늘)
 2. 업종·규칙표 확정 (A)
-3. ① 사용량 계산 → ④ 관문(소진일·발주 마감) → ⑤ 발주안 (C)
-4. demo의 입력 검증·xlsx 읽기를 prototype 도구로 합치기 (C, 팀원과 같이)
+3. ② 관문(소진일·발주 마감, "아침 점검" 이벤트) → ③ 발주안 (C) — R3~R7 답을 받고 시작하는 게 좋음 (`docs/06_규칙표_구성안.md`)
+4. ④ 주문서 xlsx 읽기를 prototype에 합치기 (C) — 표 읽기는 `agent/io.py`로 옮겨 둠, `read_order()`가 xlsx도 받게 하기
 
 ## Claude Code에 부탁
 - (비어 있음) — 12/10 Haiku 비교 끝남
