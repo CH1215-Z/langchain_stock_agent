@@ -221,3 +221,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# 실행 결과 (매번 다시 생김)
+prototype/output/
+prototype/runs/
+prototype/data/state.json
+
+# 고객 원본 주문서는 절대 올리지 않음
+customer_orders/
+*.xlsx

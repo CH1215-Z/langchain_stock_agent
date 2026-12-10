@@ -1,0 +1,77 @@
+"""API 키 없이 흐름을 확인하는 대본 모델(시험·오프라인 시연용). 실제 제출은 --model 로 진짜 LLM을 쓴다.
+
+정해진 순서로 도구를 부르고, check_stock 결과를 보고 발주 여부만 고른다.
+"""
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+
+ORDER = ["read_order_file", "read_previous_order", "compare_with_previous", "check_stock"]
+
+
+class OfflineModel(BaseChatModel):
+    @property
+    def _llm_type(self) -> str:
+        return "offline-script"
+
+    def bind_tools(self, tools: Any, **kw: Any):
+        return self
+
+    def _generate(self, messages, stop=None, run_manager=None, **kw) -> ChatResult:
+        last_h = max(i for i, m in enumerate(messages) if isinstance(m, HumanMessage))
+        done = [m for m in messages[last_h:] if isinstance(m, ToolMessage)]
+        names = [m.name for m in done]
+        res = {m.name: str(m.content) for m in done}
+
+        def call(name, **args):
+            n = len(messages)
+            return ChatResult(generations=[ChatGeneration(message=AIMessage(
+                content="", tool_calls=[{"name": name, "args": args, "id": f"c{n}_{name}"}]))])
+
+        def say(text):
+            return ChatResult(generations=[ChatGeneration(message=AIMessage(content=text))])
+
+        for step in ORDER:
+            if step not in names:
+                return call(step)
+
+        stock = json.loads(res["check_stock"])
+        m = re.search(r"발주 건: (\{.*\})", res["read_previous_order"])
+        bought = json.loads(m.group(1)) if m else {}
+        short = {t: v for t, v in stock.items() if v["부족"]}
+        todo = {t: v for t, v in short.items()
+                if not (bought.get(t[:-1], {}).get("상태") == "승인" and bought[t[:-1]]["수량"] >= v["부족"])}
+
+        if "write_worksheet" not in names:
+            changes = json.loads(res["compare_with_previous"])
+            ch = [c for c in changes if c["변경"] != "신규"]
+            notes = []
+            if ch:
+                notes.append("바뀐 줄 " + str(len(ch)) + "개(★ 표시).")
+            for t, v in short.items():
+                notes.append(f"{t} 원판 {v['부족']}장 부족(필요 {v['필요']}, 재고 {v['재고']}).")
+            return call("write_worksheet", notes=" ".join(notes) or "재고 안에서 진행 가능.")
+
+        rejected = [m for m in done if m.name == "request_purchase" and m.status == "error"]
+        asked = {json.dumps(tc["args"].get("thickness")) for m in messages[last_h:] if isinstance(m, AIMessage)
+                 for tc in m.tool_calls if tc["name"] == "request_purchase"}
+        if rejected and "record_hold" not in names:
+            return call("record_hold", reason="발주 거절됨 — 부족한 원판 없이 진행할 수 있는 줄부터 작업, 재고 입고 기다림")
+        if not rejected:
+            for t, v in todo.items():
+                th = float(t[:-1])
+                if json.dumps(th) not in asked:
+                    return call("request_purchase", thickness=th, quantity=v["부족"],
+                                reason=f"진행 중 주문 기준 {t} 필요 {v['필요']}장, 재고 {v['재고']}장")
+        summary = "작업표를 만들었습니다(output 폴더)."
+        if short:
+            summary += " 모자라는 원판: " + ", ".join(f"{t} {v['부족']}장" for t, v in short.items()) + "."
+        if rejected:
+            summary += " 발주는 거절되어 보류했습니다."
+        return say(summary)

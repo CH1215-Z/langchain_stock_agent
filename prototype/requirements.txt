@@ -1,0 +1,4 @@
+deepagents>=0.7
+langgraph
+langchain
+langchain-anthropic  # --model anthropic:... 일 때

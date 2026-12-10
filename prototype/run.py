@@ -1,0 +1,128 @@
+"""이벤트 재생: scenario.json 의 이벤트를 차례로 넣고, 관문 → Deep Agent → 승인 → 기록.
+
+    python run.py                          # 오프라인 대본 모델(키 없이 흐름 확인)
+    python run.py --model anthropic:claude-sonnet-4-5   # 진짜 LLM (ANTHROPIC_API_KEY 필요)
+    python run.py --profile profile_원판절약.json        # 선호를 바꿔 다시
+    python run.py --ask                    # 승인을 터미널에서 직접 (scenario 의 '승인' 대신)
+
+LANGSMITH_TRACING=true, LANGSMITH_API_KEY 를 두면 LangSmith 에도 같은 실행이 남는다.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import sys
+from datetime import datetime
+from pathlib import Path
+
+from langgraph.types import Command
+
+from agent import shop
+from agent.build import Run, build
+
+ROOT = Path(__file__).resolve().parent
+
+
+def trace_of(messages) -> list[dict]:
+    """메시지에서 도구 호출과 결과만 뽑는다."""
+    out, calls = [], {}
+    for m in messages:
+        for tc in getattr(m, "tool_calls", None) or []:
+            calls[tc["id"]] = {"도구": tc["name"], "인자": tc["args"]}
+        if m.type == "tool":
+            c = calls.get(m.tool_call_id, {"도구": m.name})
+            out.append({**c, "결과": str(m.content)[:300], **({"상태": m.status} if m.status != "success" else {})})
+    return out
+
+
+def handle(event: dict, state: shop.State, profile: dict, model, ask: bool) -> dict:
+    margin = int(profile.get("재고_여유_장", 0))
+    stock_path = ROOT / "data" / "stock.csv"
+    g = shop.gate(event, state, ROOT / "samples", stock_path, margin)
+    rec = {"이벤트": event, "관문": {k: v for k, v in g.items() if k != "새재고"}, "시각": datetime.now().isoformat(timespec="seconds")}
+
+    if event["종류"] == "재고":
+        shutil.copy(ROOT / "samples" / event["파일"], stock_path)   # 재고 파일은 반영
+        rec["최종"] = "재고 갱신 — " + ("새로 모자라는 원판이 생김, 반장 확인 필요" if g["깨움"] else g["사유"])
+        state.save()
+        return rec
+    if not g["깨움"]:
+        rec["최종"] = g["판정"] + ": " + g["사유"]
+        return rec
+
+    run = Run(ROOT, event, state, profile)
+    agent = build(run, model)
+    cfg = {"configurable": {"thread_id": f"{event['id']}-{profile['선호']}"}, "run_name": f"이벤트 {event['id']}",
+           "tags": ["glass-agent", g["판정"], profile["선호"]], "metadata": {"event": event, "gate": g["판정"]}}
+    msg = (f"[이벤트 {event['id']} {event['시각']}] 주문 파일 도착: {event['파일']} "
+           f"(관문 판정: {g['판정']}, 주문 {g['주문']}). 처리해 주세요.")
+    result = agent.invoke({"messages": [{"role": "user", "content": msg}]}, cfg)
+    rec["승인"] = []
+    while result.get("__interrupt__"):
+        req = result["__interrupt__"][0].value
+        decisions = []
+        for a in req["action_requests"]:
+            if ask:
+                ans = input(f"\n승인 요청: {a['name']} {json.dumps(a['args'], ensure_ascii=False)}\n승인할까요? [y/N] ").strip().lower()
+                ok = ans in ("y", "yes", "ㅇ", "예")
+            else:
+                ok = event.get("승인", "승인") == "승인"
+            decisions.append({"type": "approve"} if ok else
+                             {"type": "reject", "message": "반장이 발주를 거절함. 다시 요청하지 말고 보류 사유를 기록할 것."})
+            rec["승인"].append({"요청": a["name"], "인자": a["args"], "결정": "승인" if ok else "거절"})
+            if not ok:
+                state.d["purchases"][f"{a['args']['thickness']:g}"] = {"상태": "거절", "수량": a["args"]["quantity"], "주문": run.oid}
+        result = agent.invoke(Command(resume={"decisions": decisions}), cfg)
+
+    rec["도구"] = trace_of(result["messages"])
+    rec["행동"] = run.actions
+    rec["최종"] = result["messages"][-1].content
+    state.put_order(run.oid, event["파일"], run.rows)
+    state.save()
+    return rec
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", help="예: anthropic:claude-sonnet-4-5, openai:gpt-4.1 (없으면 오프라인 대본 모델)")
+    ap.add_argument("--profile", default="profile.json")
+    ap.add_argument("--scenario", default="scenario.json")
+    ap.add_argument("--only", help="이 이벤트 id 까지만 (예: E3)")
+    ap.add_argument("--ask", action="store_true", help="승인을 터미널에서 묻기")
+    ap.add_argument("--keep", action="store_true", help="이전 상태를 지우지 않고 이어서")
+    a = ap.parse_args()
+
+    if not a.keep:   # 깨끗한 상태에서 재생
+        for p in (ROOT / "data" / "state.json", ROOT / "output"):
+            shutil.rmtree(p, ignore_errors=True) if p.is_dir() else p.unlink(missing_ok=True)
+        shutil.copy(ROOT / "samples" / "stock_처음.csv", ROOT / "data" / "stock.csv")
+
+    if a.model:
+        from langchain.chat_models import init_chat_model
+        model = init_chat_model(a.model)
+    else:
+        from agent.offline_model import OfflineModel
+        model = OfflineModel()
+        print("(오프라인 대본 모델로 실행 — 진짜 LLM은 --model)")
+
+    profile = json.loads((ROOT / a.profile).read_text("utf-8"))
+    state = shop.State(ROOT / "data" / "state.json")
+    events = json.loads((ROOT / a.scenario).read_text("utf-8"))
+    (ROOT / "runs").mkdir(exist_ok=True)
+    log = ROOT / "runs" / f"trace_{profile['선호'].replace(' ', '')}.jsonl"
+    with open(log, "w", encoding="utf-8") as f:
+        for ev in events:
+            rec = handle(ev, state, profile, model, a.ask)
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            acts = ", ".join(x["행동"] for x in rec.get("행동", [])) or "-"
+            appr = ", ".join(x["결정"] for x in rec.get("승인", [])) or "-"
+            print(f"{ev['id']} {ev['시각']} {ev['설명']:<26} | {rec['관문']['판정']:<12} | 승인 {appr:<4} | 행동 {acts}\n"
+                  f"     → {rec['최종']}")
+            if a.only and ev["id"] == a.only:
+                break
+    print(f"\n기록: {log.relative_to(ROOT)}   작업표·발주서: output/")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
