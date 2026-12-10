@@ -6,6 +6,7 @@ LangChain KR 「2026 LangChain Personal Agent Hackathon」 참가 작품 (Deep A
 > 재고가 충분하거나, 입고 예정이 있거나, 같은 일이 다시 들어오면 **아무 말도 하지 않습니다.**
 
 ## 처음 오셨다면 읽는 순서
+0. [`AGENTS.md`](AGENTS.md) — **사람·AI 모두 일하기 전에 꼭 읽기** (작업 중 표시, 충돌 막는 규칙)
 1. [`HANDOFF.md`](HANDOFF.md) — 지금 어디까지 왔고 다음에 무엇을 하는지 (작업 시작·끝날 때 꼭 갱신)
 2. [`docs/01_대회_요약.md`](docs/01_대회_요약.md) — 대회 규칙, 심사 기준, 제출물
 3. [`docs/02_방향.md`](docs/02_방향.md) — 무엇을 만들고 무엇을 안 만드는지
