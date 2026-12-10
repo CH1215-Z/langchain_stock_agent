@@ -3,6 +3,7 @@
 > 작업을 시작할 때 읽고, 끝날 때 맨 위 "기록"에 한 줄 추가 + 아래 칸들을 고친다. (사람·Claude 앱·Claude Code 공통)
 
 ## 기록 (최신이 위)
+- 2026-12-10 Claude Code(클라우드): Haiku 비교 시도 — 대본 모델 시험은 통과, 진짜 Haiku는 **API 키가 없어 못 돌림**(클라우드 환경에 ANTHROPIC_API_KEY 없음). 비교는 아직 안 함
 - 2026-12-10 Claude 앱: **git 기록 재작성** — 팀원 업로드 커밋 안의 원본 엑셀을 값만 남긴 파일로 바꿈. 모든 커밋 번호가 바뀌었으니, 12:55 이전에 clone 받은 사람은 다시 clone (아래 '기록 재작성 후')
 - 2026-12-10 Claude 앱: README에 "git으로 올리는 방법" 추가 (GitHub Desktop·명령줄, 엑셀 예제는 외부 연결 끊고 `git add -f`)
 - 2026-12-10 Claude 앱: demo/ 검토·정리 — `주문서예제_변환전.xlsx`를 값만 남긴 파일로 교체(다른 회사 내부 경로·자료가 숨은 외부 연결 107개로 들어 있었음), 시뮬레이션·시험 모드 기록 제외, 기본 모델 Claude Haiku로(GPT는 DEMO_MODEL), python-dotenv 없을 때도 실행, README 정리
@@ -36,7 +37,7 @@
 4. demo의 입력 검증·xlsx 읽기를 prototype 도구로 합치기 (C, 팀원과 같이)
 
 ## Claude Code에 부탁
-- C의 PC에서 `.env`에 키를 넣고 `python run.py --model anthropic:claude-haiku-5-5`로 시제품을 한 번 돌려, 대본 모델과 같은 결과(시나리오 6개)가 나오는지 확인하고 차이를 여기에 적어줘.
+- (12/10 시도: 클라우드 세션엔 키가 없어 막힘 — 환경 변수 `ANTHROPIC_API_KEY`를 넣거나 C의 PC에서 실행) C의 PC에서 `.env`에 키를 넣고 `python run.py --model anthropic:claude-haiku-5-5`로 시제품을 한 번 돌려, 대본 모델과 같은 결과(시나리오 6개)가 나오는지 확인하고 차이를 여기에 적어줘.
 
 ## Claude 앱에 부탁
 - (비어 있음)
