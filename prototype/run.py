@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import sys
 from datetime import datetime
@@ -31,6 +32,9 @@ try:  # .env 가 있으면 키를 읽음 (prototype 폴더 또는 저장소 루�
             break
 except ImportError:
     pass
+# 클라우드 세션은 ANTHROPIC_API_KEY 를 세션에 넘기지 않으므로, 환경 변수 AGENT_ANTHROPIC_API_KEY 로 넣은 키도 받는다
+if not os.environ.get("ANTHROPIC_API_KEY") and os.environ.get("AGENT_ANTHROPIC_API_KEY"):
+    os.environ["ANTHROPIC_API_KEY"] = os.environ["AGENT_ANTHROPIC_API_KEY"]
 
 
 def trace_of(messages) -> list[dict]:
