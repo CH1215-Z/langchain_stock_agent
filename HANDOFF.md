@@ -3,7 +3,7 @@
 > 작업을 시작할 때 읽고, 끝날 때 맨 위 "기록"에 한 줄 추가 + 아래 칸들을 고친다. (사람·Claude 앱·Claude Code 공통)
 
 ## 기록 (최신이 위)
-- 2026-12-10 Claude Code(클라우드): 클라우드 환경 변수 `ANTHROPIC_API_KEY`가 세션에 안 넘어오는 것 확인 → run.py가 `AGENT_ANTHROPIC_API_KEY`도 읽게 함
+- 2026-12-10 Claude Code(클라우드): 클라우드 환경 변수 `ANTHROPIC_API_KEY`가 세션에 안 넘어오는 것 확인 → run.py가 `AGENT_API_KEY`도 읽게 함
 - 2026-12-10 Claude Code(클라우드): Haiku 실행은 못 함(클라우드에 API 키 없음). 대신 준비 — `prototype/run.py`가 `.env`를 읽게 고침(전엔 README대로 해도 키가 안 잡혔음), `python tests/test_scenario.py --model anthropic:claude-haiku-5-5`로 대본 모델과 항목별(11개) 같음/다름 표가 나오게 함. 대본 모델 시험 통과
 - 2026-12-10 Claude 앱: **git 기록 재작성** — 팀원 업로드 커밋 안의 원본 엑셀을 값만 남긴 파일로 바꿈. 모든 커밋 번호가 바뀌었으니, 12:55 이전에 clone 받은 사람은 다시 clone (아래 '기록 재작성 후')
 - 2026-12-10 Claude 앱: README에 "git으로 올리는 방법" 추가 (GitHub Desktop·명령줄, 엑셀 예제는 외부 연결 끊고 `git add -f`)
@@ -39,7 +39,7 @@
 
 ## Claude Code에 부탁
 - C의 PC에서 (저장소 루트 `.env`에 키를 넣고) `cd prototype && pip install -r requirements.txt && python tests/test_scenario.py --model anthropic:claude-haiku-5-5` 를 돌려, '다름'으로 나온 항목과 `runs/trace_*.jsonl`의 해당 이벤트 도구 호출을 보고 원인·고칠 점을 여기에 적어줘.
-  - 클라우드 세션에서 하려면: 환경 설정(제목 줄의 환경 메뉴 → Edit) 환경 변수에서 `ANTHROPIC_API_KEY=` 를 **`AGENT_ANTHROPIC_API_KEY=`** 로 이름만 바꾸고 새 세션 시작. 클라우드 세션은 `ANTHROPIC_API_KEY`라는 이름은 넘기지 않음(LANGSMITH_* 는 넘어옴). run.py가 이 이름도 읽음
+  - 클라우드 세션에서 하려면: 환경 설정(제목 줄의 환경 메뉴 → Edit) 환경 변수에서 `ANTHROPIC_API_KEY=` 를 **`AGENT_API_KEY=`** 로 이름만 바꾸고 새 세션 시작. 클라우드 세션은 `ANTHROPIC_API_KEY`라는 이름은 넘기지 않음(LANGSMITH_* 는 넘어옴). run.py가 이 이름도 읽음
 
 ## Claude 앱에 부탁
 - (비어 있음)
