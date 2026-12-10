@@ -3,6 +3,7 @@
 > 작업을 시작할 때 읽고, 끝날 때 맨 위 "기록"에 한 줄 추가 + 아래 칸들을 고친다. (사람·Claude 앱·Claude Code 공통)
 
 ## 기록 (최신이 위)
+- 2026-12-10 Claude 앱: README에 "git으로 올리는 방법" 추가 (GitHub Desktop·명령줄, 엑셀 예제는 외부 연결 끊고 `git add -f`)
 - 2026-12-10 Claude 앱: demo/ 검토·정리 — `주문서예제_변환전.xlsx`를 값만 남긴 파일로 교체(다른 회사 내부 경로·자료가 숨은 외부 연결 107개로 들어 있었음), 시뮬레이션·시험 모드 기록 제외, 기본 모델 Claude Haiku로(GPT는 DEMO_MODEL), python-dotenv 없을 때도 실행, README 정리
 - 2026-12-10 Claude 앱: 저장소 정리 — README, docs 5개, prototype/(시제품), db/(Oracle 설계·실제 작업 기록), .env.example, CLAUDE.md
 
