@@ -3,6 +3,7 @@
 > 작업을 시작할 때 `AGENTS.md`와 이 파일을 읽고, 시작하면 "작업 중" 표에 한 줄 추가(바로 push), 끝나면 그 줄을 지우고 맨 위 "기록"에 한 줄 + 아래 칸들을 고친다. (사람·모든 AI 공통)
 
 ## 기록 (최신이 위)
+- 2026-12-13 C/Claude Code: 12/10 낮에 다른 Claude 세션이 남긴 브랜치 2개(`claude/upbeat-ritchie-x1gjru`, `claude/relaxed-curie-tm8x14`)에서 쓸 부분만 가져오고 브랜치 삭제 — `run.py`가 `.env`와 `AGENT_API_KEY`를 읽음(명령 앞에 키 안 붙여도 됨), `python tests/test_scenario.py --model anthropic:claude-haiku-5-5`로 항목별 비교(Haiku 11/11, E1 조건을 '발주 없음'으로 고침), docs/04 클라우드 기준
 - 2026-12-11 C/Claude Code: A 기획(`공모전 기획 확정안 및 전략서.pdf`) 검토 답변 `docs/07_규칙_검토_답변.md`·`.pdf` — R3·R4 충돌, 알림 '변화' 정의(신호등), 재질은 예시로 추가, 자투리는 원판 규격 기준, 실제/가상 데이터 원판 크기 불일치. A 결정 4개 요청
 - 2026-12-10 C/Claude Code: **① 사용량 계산** — `prototype/agent/usage.py`(작업 기록 → 원판별 하루 사용량), `agent/io.py`(csv·xlsx 읽기, demo에서 옮김), 시험 `tests/test_usage.py`(db 뷰와 같은 숫자 확인), 가상 기록 `samples/작업기록_예시.csv`. 기간·기준·잔재는 profile 설정
 - 2026-12-10 C/Claude Code: `AGENTS.md`(모든 AI 공통 규칙, "작업 중" 표로 자리 잡기) 추가, `CLAUDE.md`·`GEMINI.md`는 AGENTS.md를 가리키게 함. `docs/06_규칙표_구성안.md`·`.pdf`(규칙표 초안 R1~R9 + ①~④ 구성안) 추가
@@ -15,7 +16,7 @@
 ## 작업 중 (시작할 때 한 줄 추가 → 바로 push, 끝나면 지우기 — `AGENTS.md` 2장)
 | 누구 (사람 / AI) | 무엇 | 건드리는 파일·폴더 | 브랜치 | 시작 |
 |---|---|---|---|---|
-| C / Claude Code (클라우드) | 옛 claude/ 브랜치 2개에서 쓸 부분 가져오기 | `prototype/run.py`, `prototype/tests/test_scenario.py`, `prototype/README.md`, `prototype/requirements.txt`, `.env.example`, `docs/04_Claude_작업분담.md` | `c/old-branches` | 12/13 10:00 |
+| (비어 있음) | | | | |
 
 ## 지금 상태
 - `demo/` (팀원): 변환 후 주문서·작업 기록·현재고를 읽어 원판 필요 매수와 부족을 계산, `--agent`면 Deep Agent가 요약. 입력 검증·xlsx 읽기가 좋음. 이벤트·관문·침묵·승인·기록은 없음 → prototype 구조에 합칠 예정
@@ -53,8 +54,7 @@
 - 다름 2 (글): 발주 사유·작업표 메모·보류 사유가 대본보다 길고 구체적(주문 번호, 바뀐 줄, 원판 규격). 숫자는 도구 결과와 같음
 - 확인할 점 (A): E3 작업표 메모에 "발주 요청함(반장 승인 필요)"처럼 승인 전 상태가 적힘 — 작업표를 승인 전에 쓰기 때문. 승인 후 상태를 작업표에 다시 적을지 정할 것
 - 고친 것: 최종 답이 thinking 블록 째로 기록되던 문제(E3) → `run.py`에서 글만 기록
-- 클라우드 실행: 환경 설정에 `ANTHROPIC_API_KEY` 이름을 못 써서 `AGENT_API_KEY`에 둠. 이 세션은 `ANTHROPIC_BASE_URL`이 따로 잡혀 있어 아래처럼 실행
-  `ANTHROPIC_API_KEY="$AGENT_API_KEY" ANTHROPIC_BASE_URL=https://api.anthropic.com python run.py --model anthropic:claude-haiku-5-5`
+- 클라우드 실행: 환경 설정에 `ANTHROPIC_API_KEY` 이름을 못 써서 `AGENT_API_KEY`에 둠. 12/13부터 `run.py`가 이 이름을 직접 읽으므로 `python run.py --model anthropic:claude-haiku-5-5`만 하면 됨 (주소 지정도 필요 없음)
 - 다음: 원판 절약 선호로 Haiku 한 번, 최종 비교 때 Sonnet 5.5
 
 ## Claude 앱에 부탁
