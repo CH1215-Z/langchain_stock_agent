@@ -1,0 +1,37 @@
+{
+  "name": "유리 원판 3일 아침 점검",
+  "timezone": "Asia/Seoul",
+  "item": {"id": "glass-5t-3353x2134", "thickness_mm": 5, "width_mm": 3353, "height_mm": 2134},
+  "historical_usage": {
+    "source_type": "real_aggregate",
+    "source_revision": "f60721f",
+    "source_path": "db/02_data.sql",
+    "window_end": "2026-12-09",
+    "window_calendar_days": 14,
+    "working_days": 9,
+    "sheets_used": 55
+  },
+  "demo_inputs": {
+    "source_type": "synthetic",
+    "initial_on_hand_sheets": 34,
+    "open_order_demand_sheets": 0,
+    "suppliers": [
+      {"id": "standard", "name": "일반 납품처", "lead_days": 3, "unit_price_krw": 46000},
+      {"id": "express", "name": "긴급 납품처", "lead_days": 1, "unit_price_krw": 52000}
+    ],
+    "events": [
+      {"id": "D1", "at": "2026-12-14T09:00:00+09:00", "type": "morning_check"},
+      {"at": "2026-12-14T17:00:00+09:00", "type": "stock_consumed", "quantity_sheets": 6},
+      {"at": "2026-12-14T17:05:00+09:00", "type": "existing_purchase_approved", "purchase_id": "PO-DEMO-01", "quantity_sheets": 4, "expected_at": "2026-12-16T08:30:00+09:00"},
+      {"id": "D2", "at": "2026-12-15T09:00:00+09:00", "type": "morning_check"},
+      {"at": "2026-12-15T17:00:00+09:00", "type": "stock_consumed", "quantity_sheets": 6},
+      {"at": "2026-12-16T08:30:00+09:00", "type": "purchase_received", "purchase_id": "PO-DEMO-01", "quantity_sheets": 4},
+      {"id": "D3", "at": "2026-12-16T09:00:00+09:00", "type": "morning_check"}
+    ]
+  },
+  "draft_check_parameters": {
+    "reference_supplier_id": "standard",
+    "safety_days": 1,
+    "alert_if_days_to_order_at_most": 1
+  }
+}
