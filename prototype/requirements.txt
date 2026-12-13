@@ -3,3 +3,4 @@ langgraph
 langchain
 openpyxl  # 작업 기록·주문서 xlsx 읽기
 langchain-anthropic  # --model anthropic:... 일 때
+python-dotenv  # .env 에서 키 읽기 (없어도 실행됨)

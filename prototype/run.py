@@ -1,7 +1,7 @@
 """이벤트 재생: scenario.json 의 이벤트를 차례로 넣고, 관문 → Deep Agent → 승인 → 기록.
 
     python run.py                          # 오프라인 대본 모델(키 없이 흐름 확인)
-    python run.py --model anthropic:claude-sonnet-4-5   # 진짜 LLM (ANTHROPIC_API_KEY 필요)
+    python run.py --model anthropic:claude-haiku-5-5    # 진짜 LLM (.env 의 ANTHROPIC_API_KEY, 클라우드는 AGENT_API_KEY)
     python run.py --profile profile_원판절약.json        # 선호를 바꿔 다시
     python run.py --ask                    # 승인을 터미널에서 직접 (scenario 의 '승인' 대신)
 
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import sys
 from datetime import datetime
@@ -22,6 +23,18 @@ from agent import shop
 from agent.build import Run, build
 
 ROOT = Path(__file__).resolve().parent
+
+try:  # .env 가 있으면 키를 읽음 (prototype 폴더 또는 저장소 루트). 이미 설정된 환경 변수는 덮어쓰지 않음
+    from dotenv import load_dotenv
+    for env in (ROOT / ".env", ROOT.parent / ".env"):
+        if env.exists():
+            load_dotenv(env)
+            break
+except ImportError:
+    pass
+# 클라우드 세션은 ANTHROPIC_API_KEY 라는 이름을 넘기지 않으므로, 환경 변수 AGENT_API_KEY 로 넣은 키도 받는다
+if not os.environ.get("ANTHROPIC_API_KEY") and os.environ.get("AGENT_API_KEY"):
+    os.environ["ANTHROPIC_API_KEY"] = os.environ["AGENT_API_KEY"]
 
 
 def trace_of(messages) -> list[dict]:
@@ -85,7 +98,7 @@ def handle(event: dict, state: shop.State, profile: dict, model, ask: bool) -> d
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", help="예: anthropic:claude-sonnet-4-5, openai:gpt-4.1 (없으면 오프라인 대본 모델)")
+    ap.add_argument("--model", help="예: anthropic:claude-haiku-5-5 (개발), anthropic:claude-sonnet-5-5 (최종 비교) (없으면 오프라인 대본 모델)")
     ap.add_argument("--profile", default="profile.json")
     ap.add_argument("--scenario", default="scenario.json")
     ap.add_argument("--only", help="이 이벤트 id 까지만 (예: E3)")

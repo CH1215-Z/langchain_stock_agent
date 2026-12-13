@@ -15,11 +15,11 @@
 - 진짜 API 키로 실행 (키를 대화에 붙여 넣지 말 것)
 - 고객사 원본 주문서 처리 (클라우드에 올리지 않기)
 
-## Claude Code (C의 PC)
-- `.env`의 키로 **진짜 LLM 실행**, LangSmith 기록 확인
-- 주문서 변환기(.NET)로 실제 주문서 변환 — **PC 안에서만**
-- 로컬 시험 전체 실행, 최종 재현 확인, 영상용 화면 캡처
-- 큰 리팩터링·디버깅 (파일 여러 개를 오가며 고치는 일)
+## Claude Code (클라우드 세션 — 환경 `LangChain_stock_agent`)
+- 저장소를 새로 clone해서 작업. 올리는 방법은 `AGENTS.md`를 따름 ("작업 중" 표로 자리 잡기 → 브랜치 → main에 합치기)
+- 시험 전체 실행, 큰 리팩터링·디버깅 (파일 여러 개를 오가며 고치는 일)
+- **진짜 LLM 실행**·LangSmith 기록: Anthropic 키는 Network secrets로 못 넣고, 환경 변수 `ANTHROPIC_API_KEY`라는 이름도 세션에 안 넘어옴 → 환경 Edit에서 **`AGENT_API_KEY`**로 넣음 (`run.py`가 이 이름도 읽음)
+- 못 하는 것: 고객사 원본 주문서·주문서 변환기(.NET) 실행, 영상용 실제 화면 캡처 → C가 PC에서 직접
 
 ## 넘기는 방법
 - Claude 앱 → Claude Code: 커밋 + `HANDOFF.md`의 "Claude Code에 부탁" 칸

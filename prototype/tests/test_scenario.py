@@ -1,4 +1,9 @@
-"""시나리오 시험(키 없이): python -I tests/test_scenario.py  또는  pytest tests"""
+"""시나리오 시험.
+
+    python tests/test_scenario.py                                    # 대본 모델(키 없이) + 사용량 시험, 하나라도 다르면 실패
+    python tests/test_scenario.py --model anthropic:claude-haiku-5-5  # 진짜 LLM이 대본과 같은 결과인지 항목별 표
+    pytest tests                                                     # 대본 모델
+"""
 import json
 import subprocess
 import sys
@@ -8,35 +13,95 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def replay(*args):
-    subprocess.run([sys.executable, "run.py", *args], cwd=ROOT, check=True, capture_output=True)
+    p = subprocess.run([sys.executable, "run.py", *args], cwd=ROOT, capture_output=True, text=True)
+    if p.returncode:
+        raise RuntimeError(f"run.py {' '.join(args)} 실패:\n{p.stderr[-2000:]}")
     name = "원판절약" if "profile_원판절약.json" in args else "긴급우선"
     return {r["이벤트"]["id"]: r for r in map(json.loads, (ROOT / "runs" / f"trace_{name}.jsonl").read_text("utf-8").splitlines())}
 
 
+def out(name):
+    return (ROOT / "output" / name)
+
+
+def csv_lines(name):
+    return out(name).read_text("utf-8-sig").splitlines()
+
+
+# (이벤트, 기대, 확인) — 대본 모델이 내는 결과. 진짜 LLM도 같아야 한다.
+SCENARIO = [
+    ("E1", "신규 주문, 재고 충분 → 작업표만, 발주 없음 (보류 기록은 있어도 됨)",
+     lambda t: t["E1"]["관문"]["판정"] == "신규" and not t["E1"]["승인"]
+     and all(a["행동"] == "보류" for a in t["E1"]["행동"])),
+    ("E1", "가져오기 csv 칸 이름 그대로, 긴급 줄이 맨 위",
+     lambda t: csv_lines("주문_HB-101.csv")[0] == "수량,폭,높이,두께,고객,주문,재질,비고,랙,조각번호"
+     and "긴급" in csv_lines("주문_HB-101.csv")[1]),
+    ("E2", "같은 주문 → 침묵(중복), 에이전트 안 깨움",
+     lambda t: t["E2"]["관문"]["판정"] == "침묵(중복)" and "도구" not in t["E2"]),
+    ("E3", "수정 주문 → 발주 승인 요청 1번",
+     lambda t: [a["결정"] for a in t["E3"]["승인"]] == ["승인"]),
+    ("E3", "승인 후 발주 요청 보냄, 4장",
+     lambda t: t["E3"]["행동"][0]["행동"] == "발주 요청 보냄" and t["E3"]["행동"][0]["수량"] == 4),
+    ("E4", "5T만 발주 요청(8T는 승인된 발주로 충분) → 거절",
+     lambda t: [a["결정"] for a in t["E4"]["승인"]] == ["거절"] and t["E4"]["승인"][0]["인자"]["thickness"] == 5.0),
+    ("E4", "거절 → 다시 안 묻고 보류 기록, 발주서 안 만듦",
+     lambda t: t["E4"]["행동"][0]["행동"] == "보류" and not out("발주요청_BR-7_5T.md").exists()),
+    ("E5", "8T 입고 → 침묵(해결)",
+     lambda t: t["E5"]["관문"]["판정"] == "침묵(해결)" and "8T" in t["E5"]["최종"]),
+    ("E6", "5T 입고 → 5T 해결, 닫은 8T는 다시 말 안 함",
+     lambda t: "5T" in t["E6"]["최종"] and "8T" not in t["E6"]["최종"]),
+]
+
+PROFILE = [
+    ("E3", "원판 절약(여유 0장) → 3장만 발주",
+     lambda t: t["E3"]["행동"][0]["수량"] == 3),
+    ("E1", "원판 절약 → 큰 조각부터",
+     lambda t: csv_lines("주문_HB-101.csv")[1].startswith("8,1200,1800,5")),
+]
+
+
+def check(checks, t):
+    res = []
+    for ev, want, f in checks:
+        try:
+            ok = bool(f(t))
+        except Exception as e:      # 기대한 칸이 없음(예: 승인 요청을 안 함)
+            ok = False
+            want += f"  [{type(e).__name__}: {e}]"
+        res.append((ev, want, ok))
+    return res
+
+
 def test_scenario():
-    t = replay()
-    assert t["E1"]["관문"]["판정"] == "신규" and t["E1"]["행동"] == []                 # 재고 충분 → 작업표만
-    assert t["E2"]["관문"]["판정"] == "침묵(중복)" and "도구" not in t["E2"]           # 에이전트 안 깨움
-    assert [a["결정"] for a in t["E3"]["승인"]] == ["승인"]
-    assert t["E3"]["행동"][0]["행동"] == "발주 요청 보냄" and t["E3"]["행동"][0]["수량"] == 4
-    assert [a["결정"] for a in t["E4"]["승인"]] == ["거절"]                            # 8T는 승인된 발주로 충분 → 5T만 요청
-    assert t["E4"]["승인"][0]["인자"]["thickness"] == 5.0
-    assert t["E4"]["행동"][0]["행동"] == "보류"                                         # 거절 → 다시 안 묻고 보류
-    assert not (ROOT / "output" / "발주요청_BR-7_5T.md").exists()                       # 거절된 행동은 실행 안 됨
-    assert t["E5"]["관문"]["판정"] == "침묵(해결)" and "8T" in t["E5"]["최종"]
-    assert "5T" in t["E6"]["최종"] and "8T" not in t["E6"]["최종"]                     # 이미 닫은 건은 다시 말 안 함
-    csv = (ROOT / "output" / "주문_HB-101.csv").read_text("utf-8-sig").splitlines()
-    assert csv[0] == "수량,폭,높이,두께,고객,주문,재질,비고,랙,조각번호" and "긴급" in csv[1]   # 긴급 우선
+    for ev, want, ok in check(SCENARIO, replay()):
+        assert ok, f"{ev}: {want}"
 
 
 def test_profile_changes_behaviour():
-    t = replay("--profile", "profile_원판절약.json", "--only", "E3")
-    assert t["E3"]["행동"][0]["수량"] == 3                                               # 여유 0장 → 3장만
-    csv = (ROOT / "output" / "주문_HB-101.csv").read_text("utf-8-sig").splitlines()
-    assert csv[1].startswith("8,1200,1800,5")                                            # 큰 조각부터
+    for ev, want, ok in check(PROFILE, replay("--profile", "profile_원판절약.json", "--only", "E3")):
+        assert ok, f"{ev}: {want}"
+
+
+def compare(model):
+    """진짜 LLM으로 두 번 돌리고, 대본 모델과 같은 결과인지 항목별로 보여준다."""
+    rows = []
+    for checks, args in ((SCENARIO, ()), (PROFILE, ("--profile", "profile_원판절약.json", "--only", "E3"))):
+        try:
+            rows += check(checks, replay("--model", model, *args))
+        except RuntimeError as e:
+            print(e)
+            rows += [(ev, want + "  [실행 실패]", False) for ev, want, _ in checks]
+    print(f"\n{model} vs 대본 모델")
+    for ev, want, ok in rows:
+        print(f"  {'같음' if ok else ('실패' if '[실행 실패]' in want else '다름')}  {ev}  {want}")
+    n = sum(ok for *_, ok in rows)
+    print(f"\n{n}/{len(rows)} 같음   자세한 도구 호출: runs/trace_*.jsonl (마지막 실행 = 원판절약 E3까지)")
+    return n == len(rows)
 
 
 if __name__ == "__main__":
+    if "--model" in sys.argv:
+        sys.exit(0 if compare(sys.argv[sys.argv.index("--model") + 1]) else 1)
     test_scenario()
     test_profile_changes_behaviour()
     import test_usage                                                                   # ① 사용량 계산
