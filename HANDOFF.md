@@ -3,7 +3,7 @@
 > 작업을 시작할 때 `AGENTS.md`와 이 파일을 읽고, 시작하면 "작업 중" 표에 한 줄 추가(바로 push), 끝나면 그 줄을 지우고 맨 위 "기록"에 한 줄 + 아래 칸들을 고친다. (사람·모든 AI 공통)
 
 ## 기록 (최신이 위)
-- 2026-12-13 C/Claude Code: 12/10 낮에 다른 Claude 세션이 남긴 브랜치 2개(`claude/upbeat-ritchie-x1gjru`, `claude/relaxed-curie-tm8x14`)에서 쓸 부분만 가져오고 브랜치 삭제 — `run.py`가 `.env`와 `AGENT_API_KEY`를 읽음(명령 앞에 키 안 붙여도 됨), `python tests/test_scenario.py --model anthropic:claude-haiku-5-5`로 항목별 비교(Haiku 11/11, E1 조건을 '발주 없음'으로 고침), docs/04 클라우드 기준
+- 2026-12-13 C/Claude Code: 12/10 낮에 다른 Claude 세션이 남긴 브랜치 2개(`claude/upbeat-ritchie-x1gjru`, `claude/relaxed-curie-tm8x14`)에서 쓸 부분만 가져옴 (브랜치 삭제는 클라우드 세션에서 막혀서 **C가 GitHub에서 직접** — Branches 화면의 휴지통) — `run.py`가 `.env`와 `AGENT_API_KEY`를 읽음(명령 앞에 키 안 붙여도 됨), `python tests/test_scenario.py --model anthropic:claude-haiku-5-5`로 항목별 비교(Haiku 10/11: E1에서 보류 기록을 남겨 '다름' → 시험 조건을 '발주 없음'으로 고침, 고친 조건으로는 같음), docs/04 클라우드 기준
 - 2026-12-11 C/Claude Code: A 기획(`공모전 기획 확정안 및 전략서.pdf`) 검토 답변 `docs/07_규칙_검토_답변.md`·`.pdf` — R3·R4 충돌, 알림 '변화' 정의(신호등), 재질은 예시로 추가, 자투리는 원판 규격 기준, 실제/가상 데이터 원판 크기 불일치. A 결정 4개 요청
 - 2026-12-10 C/Claude Code: **① 사용량 계산** — `prototype/agent/usage.py`(작업 기록 → 원판별 하루 사용량), `agent/io.py`(csv·xlsx 읽기, demo에서 옮김), 시험 `tests/test_usage.py`(db 뷰와 같은 숫자 확인), 가상 기록 `samples/작업기록_예시.csv`. 기간·기준·잔재는 profile 설정
 - 2026-12-10 C/Claude Code: `AGENTS.md`(모든 AI 공통 규칙, "작업 중" 표로 자리 잡기) 추가, `CLAUDE.md`·`GEMINI.md`는 AGENTS.md를 가리키게 함. `docs/06_규칙표_구성안.md`·`.pdf`(규칙표 초안 R1~R9 + ①~④ 구성안) 추가
