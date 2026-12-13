@@ -15,7 +15,7 @@
 ## 작업 중 (시작할 때 한 줄 추가 → 바로 push, 끝나면 지우기 — `AGENTS.md` 2장)
 | 누구 (사람 / AI) | 무엇 | 건드리는 파일·폴더 | 브랜치 | 시작 |
 |---|---|---|---|---|
-| (비어 있음) | | | | |
+| C / Claude Code (클라우드) | 옛 claude/ 브랜치 2개에서 쓸 부분 가져오기 | `prototype/run.py`, `prototype/tests/test_scenario.py`, `prototype/README.md`, `prototype/requirements.txt`, `.env.example`, `docs/04_Claude_작업분담.md` | `c/old-branches` | 12/13 10:00 |
 
 ## 지금 상태
 - `demo/` (팀원): 변환 후 주문서·작업 기록·현재고를 읽어 원판 필요 매수와 부족을 계산, `--agent`면 Deep Agent가 요약. 입력 검증·xlsx 읽기가 좋음. 이벤트·관문·침묵·승인·기록은 없음 → prototype 구조에 합칠 예정
