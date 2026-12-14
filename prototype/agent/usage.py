@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from collections import Counter
 from dataclasses import dataclass
@@ -84,6 +85,23 @@ def read_job_log(path: Path, machine: str = "", aliases: dict[str, str] | None =
     if errors:
         raise ValueError(f"{path.name}: 읽을 수 없는 줄 {len(errors)}개 — " + "; ".join(errors[:5]))
     return jobs
+
+
+def read_db_sql(path: Path, aliases: dict[str, str] | None = None) -> list[Job]:
+    """db/02_data.sql (Oracle INSERT 문)의 실제 작업 기록. 같은 기계 번호는 합친다 (aliases None 이면 data/machines.json)."""
+    sql = Path(path).read_text("utf-8")
+    aliases = load_aliases() if aliases is None else aliases
+    types = {int(i): (float(t), float(w), float(h)) for i, t, w, h in
+             re.findall(r"INSERT INTO SHEET_TYPE .*?VALUES \((\d+), ([\d.]+), (\d+), (\d+)\)", sql)}
+    return [Job(date.fromisoformat(d), same_machine(m, aliases), types[int(s)], sim == "1", tm == "1")
+            for m, s, d, sim, tm in re.findall(
+                r"INSERT INTO JOB_LOG .*?VALUES \(\d+, '([^']+)', (\d+), TO_DATE\('(\d{4}-\d\d-\d\d)[^)]*\), "
+                r".*, (\d), (\d)\);", sql)]
+
+
+def read_any(path: Path, aliases: dict[str, str] | None = None) -> list[Job]:
+    """작업 기록 csv/xlsx 또는 db/02_data.sql."""
+    return read_db_sql(path, aliases) if Path(path).suffix.lower() == ".sql" else read_job_log(path, aliases=aliases)
 
 
 def is_remnant(sheet: Sheet, min_short_side: float) -> bool:

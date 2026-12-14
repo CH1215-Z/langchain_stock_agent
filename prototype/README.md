@@ -27,7 +27,7 @@ python run.py --scenario 아침점검 --compare          # 같은 3일을 절약
 python run.py --scenario 아침점검 --usage-log 작업기록.csv [--machine 기계]   # 하루 사용량을 작업 기록(①)에서 계산
 python run.py --scenario 한주 --profile 절약형       # 주문 흐름 + 아침 점검 통합 (한 재고, 한 주)
 python run.py --scenario 한주 --compare             # 같은 한 주를 절약형·안정형으로 나란히
-python tests/test_scenario.py                        # 시험 (대본 모델 시나리오 + 사용량 + 아침 점검 + 발주안 + 주문서 읽기 + 한 주 통합)
+python tests/test_scenario.py                        # 시험 (대본 모델 시나리오 + 사용량 + 아침 점검 + 발주안 + 주문서 읽기 + 한 주 통합 + 예측 오차)
 python tests/test_scenario.py --model anthropic:claude-haiku-5-5   # 진짜 LLM이 대본과 같은 결과인지 항목별 비교
 ```
 **기록**: 실행마다 `runs/trace_*.jsonl`에 이벤트 → 관문 판정 → 도구 호출·결과 → 승인 결정 → 실제 행동/보류 사유가 한 줄씩 남습니다.
@@ -52,6 +52,15 @@ python -m agent.usage samples/작업기록_예시.csv profile.json     # profile
 - 재설치로 번호만 바뀐 같은 기계는 `data/machines.json`의 `같은_기계` 표(옛 번호 → 지금 번호)로 합침. 다른 공장 기계는 넣지 않음
 - 설정(`profile.json`, 기획(A)이 정할 값 R1·R8 — `docs/06_규칙표_구성안.md`):
   `사용량_기간_일`(14), `사용량_기준`(`기계가 돈 날` 또는 `달력일`), `잔재_짧은변_mm`(0 = 잔재도 셈). 괄호는 지금 기본값 = db 뷰와 같은 동작.
+
+## 사용량 예측 오차 (`agent/forecast.py`) — 실제 기록으로 되짚어 보기
+날마다 "전날까지 기록으로 한 예측"과 "실제로 n일 동안 쓴 양"을 비교합니다(n = 1·3일, 예측 방법 5가지, 오차율·치우침·여유 k일로도 못 막은 비율).
+```
+python -m agent.forecast ../db/02_data.sql            # 실제 기록 (csv/xlsx 작업 기록도 됨)
+python -m agent.forecast ../db/02_data.sql --horizon 1 3 5 --out 보고서.md
+```
+결과와 해석: `docs/10_사용량_예측_오차.md` — 지금 규칙은 기계 전체로는 많이 잡고(+43%, 일찍 알림), 막 쓰기 시작한 규격은 적게 잡음(−45%).
+날마다 출렁임이 커서 평균만으로는 오차율 40~100% → 들어온 주문을 전망에 함께 넣는 이유.
 
 ## 한 주 통합 시연 (`scenario_week.json`, `agent/week.py`) — 주문 흐름 + 아침 점검
 주문 흐름과 아침 점검이 **한 원판 재고와 한 시간 줄**을 씁니다. 주문이 들어오면 그 주문이 쓸 원판(어림)이 전망에 바로 반영되고
@@ -133,6 +142,7 @@ B의 3일 시연 결과 (대본 모델·Haiku 같음, 절약형은 `demo/morning
 - `agent/usage.py`: 작업 기록 → 원판 종류별 하루 사용량 (①)
 - `agent/outlook.py`: 재고 전망 관문 — 소진일·공급처별 마감·신호등·발주 수량·다시 알림 판단 (②)
 - `agent/plan.py`: 발주안 — 공급처별 후보·추천과 이유, 발주 묶음 올림, `data/suppliers.json` 읽기 (③)
+- `agent/forecast.py`: 사용량 예측 오차 되짚어 보기 (예측 방법 비교, 여유로 못 막은 비율)
 - `agent/week.py`: 주문 흐름 + 아침 점검 통합 — 한 재고(두께별 대표 규격), 진행 중 주문 보정, 입고 예정, 이벤트마다 관문 → 에이전트 → 승인
 - `agent/morning.py`: 아침 점검 Deep Agent(`check_outlook`, `plan_purchase`, `request_purchase`(승인 필요), `record_hold`)와 시연 재생
 - `agent/trace.py`: 도구 호출 기록 정리 (run.py·morning.py 공용)

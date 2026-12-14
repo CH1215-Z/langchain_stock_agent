@@ -134,4 +134,7 @@ if __name__ == "__main__":
     import test_week                                                                    # 주문 흐름 + 아침 점검 통합
     for t in test_week.TESTS:
         t()
+    import test_forecast                                                                # 사용량 예측 오차
+    for t in test_forecast.TESTS:
+        t()
     print("ok")
