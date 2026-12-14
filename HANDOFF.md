@@ -3,6 +3,7 @@
 > 작업을 시작할 때 `AGENTS.md`와 이 파일을 읽고, 시작하면 "작업 중" 표에 한 줄 추가(바로 push), 끝나면 그 줄을 지우고 맨 위 "기록"에 한 줄 + 아래 칸들을 고친다. (사람·모든 AI 공통)
 
 ## 기록 (최신이 위)
+- 2026-12-14 C/Claude Code: **주문 흐름 + 아침 점검 통합** (`prototype/agent/week.py`, `scenario_week.json`). 한 원판 재고(5T 3353×2134, 실제 사용량 6.11장/일)와 한 주 시간 줄에서 주문 도착·중복·정정·사용·아침 점검·입고·작업 완료를 재생. 주문이 쓸 원판이 전망에 바로 반영(섞기), 같은 관문으로 알림. 절약형: 화 곧 주문 거절 → 수정 주문은 같은 단계라 침묵 → 큰 주문으로 지금 주문 → 긴급 33장 승인 → 입고 후 침묵. 안정형은 월요일에 먼저 발주. 대본·Haiku 같은 결과. **시나리오는 C 초안, A·B 검토 필요**
 - 2026-12-14 C/Claude Code: **Windows 출력 + LangSmith 정리**. 콘솔을 UTF-8로 바꿔 CP949 콘솔에서 멈추던 문제 해결(`python -X utf8` 없이 됨). LangSmith: 진짜 LLM 실행만 `langchain_stock_agent` 프로젝트, 대본 모델은 `--langsmith`일 때만 `langchain_stock_agent-대본`. 태그·메타데이터(모델, 성향, git 커밋), 화면·jsonl에 실행 링크. 12/14 오후까지 `default` 프로젝트에 쌓인 실행(대본·Haiku 섞임)은 예전 것
 - 2026-12-14 C/Claude Code: **④ 주문서 xlsx 읽기 완료**. 주문서 변환기 출력을 csv·xlsx 둘 다 읽고(활성 시트부터 칸 이름 있는 시트), 건너뛰거나 바꾼 줄을 행 번호와 함께 작업표 "확인할 줄"·도구 결과에 남김. 읽을 수 없는 파일은 관문이 "읽기 실패"로 남김. 원판 수 어림 두 개(prototype `sheets_needed`, demo `sheet_plan`)를 하나로 합침 — 방향 몇 가지 중 최소(16조각 4→3장, 브레인상가 demo 방식 20→11장), 기존 시나리오 숫자는 그대로. 가상 xlsx 예제 + 이벤트 E7 추가, Haiku 17/17 같음
 - 2026-12-14 C/Claude Code: **③ 발주안 완료** (`prototype/agent/plan.py`). 코드가 공급처별 후보(수량·도착·금액·마감)와 추천·이유를 만들고 에이전트는 `plan_purchase`로 보고 그대로 요청. 주문 흐름 발주에도 공급처(안정형 E3 긴급 납품처 4장 332,000원, 절약형 일반 납품처 3장 222,000원), 더 필요 = 부족 − 승인된 발주. **A 결정 '가' 반영**: 승인·거절 직후 코드가 작업표에 1줄. 아침 점검 사용량을 작업 기록에서 바로 계산(`--usage-log`, 실제 기록 3353×2134 = 6.11장/일 확인). Haiku 15/15 같음, 아침 점검도 같음
@@ -29,7 +30,6 @@
 ## 작업 중 (시작할 때 한 줄 추가 → 바로 push, 끝나면 지우기 — `AGENTS.md` 2장)
 | 누구 (사람 / AI) | 무엇 | 건드리는 파일·폴더 | 브랜치 | 시작 |
 |---|---|---|---|---|
-| C / Claude Code (클라우드) | 주문 흐름 + 아침 점검 통합(한 재고·한 주 시나리오) | `prototype/agent/week.py`(새), `prototype/scenario_week.json`(새), `prototype/samples/week/`(새), `prototype/agent/shop.py`, `prototype/agent/build.py`, `prototype/agent/offline_model.py`, `prototype/run.py`, `prototype/tests/`, `prototype/README.md` | `c/week` | 12/14 17:00 |
 
 ## 지금 상태
 - B 시연 리허설: [시제품 리허설 MP4](demo/시제품_시연_리허설.mp4)에 E2 중복 침묵, E3 수정 작업표·발주 승인, E4 거절 보류, 입고 후 해결을 담음. 오프라인 대본 모델로 실행한 결과를 자막과 함께 편집한 무음 영상.
@@ -37,7 +37,7 @@
 - B 시연 입력: [3일 시연 데이터](demo/morning_check/README.md)를 prototype이 그대로 읽어 재생함(`--scenario 아침점검`). 절약형 결과가 `expected_results.csv`와 일치(시험 `prototype/tests/test_morning.py`).
 - B 시연 초안: 5T 3353×2134 mm 원판의 실제 사용량은 55장 ÷ 9가동일(약 6.11장/일). 가상 재고·입고로 1·2일차 침묵과 3일차 승인 요청을 검산함. 마감까지 남은 시간은 1.56일 → 1.24일 → 0.25일(일반 공급처 납기 3일·여유 1일·마감 1일 이내 알림 가정). 아침 점검 통합 실행은 C 구현 후 확인.
 - `demo/` (팀원): 변환 후 주문서·작업 기록·현재고를 읽어 원판 필요 매수와 부족을 계산, `--agent`면 Deep Agent가 요약. 입력 검증·xlsx 읽기가 좋음. 이벤트·관문·침묵·승인·기록은 없음 → prototype 구조에 합칠 예정
-- `prototype/`: ① 사용량 계산 완료(`python -m agent.usage samples/작업기록_예시.csv`, db `V_USAGE_RATE`와 같은 숫자). ② 아침 점검 완료: 관문이 소진일·공급처별 마감·신호등(🟢🟡🔴⚫)을 계산하고 알릴 때만 에이전트를 깨움 → 승인 후 발주 요청서 (`python run.py --scenario 아침점검 --compare`). ③ 발주안 완료: 아침 점검·주문 흐름 모두 공급처별 후보·추천(`plan_purchase`), 작업표에 발주 처리 기록 1줄. 하루 사용량은 `--usage-log`로 작업 기록에서 바로 계산 가능. ④ 주문서 csv·xlsx 읽기와 입력 오류 행 알림 완료(E7). **①~④ 모두 prototype에 들어감.** 주문 파일 도착 → 중복·정정 판별 → 원판 부족 계산(어림) → 작업표·커팅프로 가져오기 csv → 부족하면 승인 후 발주. 대본 모델로 시나리오 6개 통과 (`python tests/test_scenario.py`). Haiku 5.5로도 6개 모두 같은 결과(12/10).
+- `prototype/`: ① 사용량 계산 완료(`python -m agent.usage samples/작업기록_예시.csv`, db `V_USAGE_RATE`와 같은 숫자). ② 아침 점검 완료: 관문이 소진일·공급처별 마감·신호등(🟢🟡🔴⚫)을 계산하고 알릴 때만 에이전트를 깨움 → 승인 후 발주 요청서 (`python run.py --scenario 아침점검 --compare`). ③ 발주안 완료: 아침 점검·주문 흐름 모두 공급처별 후보·추천(`plan_purchase`), 작업표에 발주 처리 기록 1줄. 하루 사용량은 `--usage-log`로 작업 기록에서 바로 계산 가능. ④ 주문서 csv·xlsx 읽기와 입력 오류 행 알림 완료(E7). **①~④ 모두 prototype에 들어감.** 주문 흐름과 아침 점검을 한 재고·한 주로 합친 통합 시연 `python run.py --scenario 한주 --compare`. 주문 파일 도착 → 중복·정정 판별 → 원판 부족 계산(어림) → 작업표·커팅프로 가져오기 csv → 부족하면 승인 후 발주. 대본 모델로 시나리오 6개 통과 (`python tests/test_scenario.py`). Haiku 5.5로도 6개 모두 같은 결과(12/10).
 - `db/`: Oracle 테이블 11개 + 실제 작업 기록 589줄(실제 사용 455장) + 소진 예측 뷰. SQLite로 옮겨 실행 확인만 함(실제 Oracle 미확인).
 - 화이트보드(유스케이스 ①~⑧): https://claude.ai/artifact/LdDYAzMFqFcssWZSufdHY3 (C 계정 소유, 팀원에겐 Share 또는 PNG로 공유)
 
@@ -60,6 +60,7 @@
 - [ ] 재고를 재질(브론즈사틴 등)별로 볼지, 두께·크기만 볼지 (A) — demo는 재질별, prototype·db는 두께·크기
 - [ ] (B) 주문 흐름용 가상 공급처 `prototype/data/suppliers.json`의 **8T 단가**(일반 74,000 / 긴급 83,000원)가 그럴듯한지 — 5T 단가·납기는 3일 시연과 같게 맞춤
 - [ ] (A·C) 원판 수 어림의 조각 간격과 회전: 지금 간격 0mm·회전 허용(demo는 간격 3mm·회전 없음). 유리는 긁어서 꺾으므로 톱날 손실이 없다고 보고 간격 0으로 둠(일반 지식, 현장 확인 안 됨). 무늬·결 방향 있는 유리는 돌리면 안 되는데 주문 줄에 그 정보가 없음 — 재질로 구분할지
+- [ ] (A·B) 한 주 통합 시나리오(`prototype/scenario_week.json`, README 표) 검토 — 재고 36장·주문 크기·거절/승인 위치는 C가 정한 가상값. 영상·설명서의 주 시나리오로 쓸지
 - [ ] `db/`에도 같은 기계 합치기 반영할지 (B·C) — 지금 DB 뷰는 기계 번호별로 셈. 최근 14일 숫자는 영향 없음
 - [ ] 저장소를 공개로 돌릴 때 `db/02_data.sql`(실제 기계 기록) 포함 여부 (C, 제출 전)
 
@@ -68,6 +69,7 @@
 1. B: 사용자 PC(Windows)에서 `python run.py`, `python run.py --scenario 아침점검 --compare`, `python tests/test_scenario.py` 재현 — 이제 `-X utf8` 없이 돼야 함. 그림 글자(🟢)가 깨지거나 멈추면 알려 주기. 영상 후보는 E3 수정 주문 → 승인 → 발주 요청서와 E2 중복 주문 침묵.
 2. A: 업종·규칙표 확정. 시연 초안의 실제 사용량 + 가상 재고·입고 구성과 알림에 적용할 공급처 납기 기준을 확인.
 3. (C) 다음 후보: 재질별 재고(R9 결정 후), 잔재 기준(R8 결정 후) 반영, 최종 Sonnet 비교, 제출용 README·영상 정리 지원. A 확인 6개가 오면 잠정값만 profile에서 바꿈
+- B 영상 후보(통합): `python run.py --scenario 한주 --compare` — 거절 후 같은 단계 침묵, 큰 주문으로 다시 알림, 성향별 차이가 한 화면에
 - B 영상용: `python run.py --scenario 아침점검 --compare` 출력(성향별 나란히 표)과 `prototype/output/발주요청_D3_*.md`
 4. B 영상 후보 추가: E7 xlsx 주문 → 작업표 "확인할 줄"(입력 오류 행 번호)
 
