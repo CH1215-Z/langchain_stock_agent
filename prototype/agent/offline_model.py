@@ -53,6 +53,9 @@ class OfflineModel(BaseChatModel):
             notes = []
             if ch:
                 notes.append("바뀐 줄 " + str(len(ch)) + "개(★ 표시).")
+            bad = re.findall(r"^- (\d+)행:", res["read_order_file"], re.M)
+            if bad:
+                notes.append(f"주문 파일 {', '.join(bad)}행 확인 필요(작업표 '확인할 줄').")
             for t, v in short.items():
                 notes.append(f"{t} 원판 {v['부족']}장 부족(필요 {v['필요']}, 재고 {v['재고']}).")
             return call("write_worksheet", notes=" ".join(notes) or "재고 안에서 진행 가능.")
@@ -74,6 +77,9 @@ class OfflineModel(BaseChatModel):
                                 reason=f"진행 중 주문 기준 {t} 필요 {stock[t]['필요']}장, 재고 {stock[t]['재고']}장, "
                                        f"부족 {v['부족']}장 중 승인된 발주 {v['승인된_발주']}장 뺌 — {v['추천_이유']}")
         summary = "작업표를 만들었습니다(output 폴더)."
+        bad = re.findall(r"^- (\d+)행:", res["read_order_file"], re.M)
+        if bad:
+            summary += f" 주문 파일 {', '.join(bad)}행은 확인이 필요합니다."
         if short:
             summary += " 모자라는 원판: " + ", ".join(f"{t} {v['부족']}장" for t, v in short.items()) + "."
         sent = [v["추천"] | {"두께": t} for t, v in plan.items() if v["더_필요"] and "추천" in v]

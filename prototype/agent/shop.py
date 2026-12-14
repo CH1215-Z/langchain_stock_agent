@@ -10,6 +10,8 @@ import json
 from dataclasses import dataclass, asdict
 from pathlib import Path
 
+from .io import read_grids
+
 # 주문서 변환기가 저장하는 칸 이름(한국어/영어) — Cutting Pro OrderImport.ColOf 와 같게
 COLS = {
     "수량": "qty", "qty": "qty", "quantity": "qty",
@@ -43,37 +45,63 @@ class Row:
         return (self.w, self.h, self.t, self.material, self.note)
 
 
-def read_order(path: Path) -> list[Row]:
-    """주문서 변환기가 저장한 csv 를 Cutting Pro 와 같은 규칙으로 읽는다(폭·높이 없는 줄은 건너뜀, 수량 없으면 1)."""
-    with open(path, encoding="utf-8-sig", newline="") as f:
-        cells = list(csv.reader(f))
-    head = next((i for i, r in enumerate(cells)
+def _header(cells: list[list[str]]) -> int:
+    return next((i for i, r in enumerate(cells)
                  if {"w", "h"} <= {COLS.get(c.replace(" ", "").lower()) for c in r}), -1)
+
+
+def read_order_checked(path: Path) -> tuple[list[Row], list[dict], str]:
+    """주문서 변환기가 저장한 csv·xlsx 를 Cutting Pro 와 같은 규칙으로 읽고, 확인할 줄도 돌려준다.
+    규칙: 폭·높이 없는 줄은 건너뜀, 수량이 없거나 이상하면 1.  xlsx 는 칸 이름(폭·높이)이 있는 첫 시트(활성 시트 먼저).
+    돌려줌: (줄들, 확인할 것 [{행, 내용, 처리}], 읽은 시트 이름)"""
+    grids = read_grids(path)
+    sheet, cells, head = next(((n, c, _header(c)) for n, c in grids if _header(c) >= 0), ("", [], -1))
     if head < 0:
-        raise ValueError("폭·높이 칸 이름이 없습니다 (주문서 변환기로 저장한 파일인지 확인하세요).")
+        raise ValueError(f"{Path(path).name}: 폭·높이 칸 이름이 없습니다 (주문서 변환기로 저장한 파일인지 확인하세요).")
     at = {}
     for i, c in enumerate(cells[head]):
         k = COLS.get(c.replace(" ", "").lower())
         if k and k not in at:
             at[k] = i
-    rows = []
-    for r in cells[head + 1:]:
+    rows, problems = [], []
+    for n, r in enumerate(cells[head + 1:], head + 2):          # n = 파일에서 보이는 행 번호
+        if not any(r):
+            continue
         get = lambda k: r[at[k]].strip() if k in at and at[k] < len(r) else ""
+
         def num(k):
             try:
-                return float(get(k))
+                return float(get(k).replace(",", ""))
             except ValueError:
                 return None
+
+        def note(what, how):
+            problems.append({"행": n, "내용": what, "처리": how})
+
         w, h = num("w"), num("h")
-        if not w or not h or w <= 0 or h <= 0:
+        if not get("w") and not get("h"):
+            note("폭·높이 없음 (" + " ".join(c for c in r if c)[:40] + ")", "건너뜀")
+            continue
+        bad = [f"{name} '{get(k)}'" for k, name, v in (("w", "폭", w), ("h", "높이", h)) if v is None or v <= 0]
+        if bad:
+            note(", ".join(bad) + " — 양수 숫자가 아님", "건너뜀")
             continue
         q = num("qty")
+        if get("qty") and (q is None or q < 1 or not float(q).is_integer()):
+            note(f"수량 '{get('qty')}' — 1 이상 정수가 아님", "1장으로 읽음")
         t = num("t")
-        rows.append(Row(int(round(q)) if q and q >= 1 else 1, w, h, t if t and t > 0 else None,
+        if t is None or t <= 0:
+            note(f"두께 '{get('t')}' — 없음 또는 숫자가 아님", "원판 계산에서 빠짐")
+        rows.append(Row(int(q) if q and q >= 1 and float(q).is_integer() else 1, w, h, t if t and t > 0 else None,
                         get("customer"), get("order"), get("material"), get("note"), get("rack"), get("piece")))
     if not rows:
-        raise ValueError("가져올 줄이 없습니다.")
-    return rows
+        raise ValueError(f"{Path(path).name}: 가져올 줄이 없습니다.")
+    return rows, problems, sheet
+
+
+def read_order(path: Path) -> list[Row]:
+    """read_order_checked 의 줄만."""
+    return read_order_checked(path)[0]
 
 
 def order_id(rows: list[Row], path: Path) -> str:
@@ -96,15 +124,30 @@ def read_stock(path: Path) -> dict[float, dict]:
     return out
 
 
-def sheets_needed(pieces: list[tuple[float, float]], sheet_w: float, sheet_h: float, trim: float = 10) -> int:
-    """원판 수 어림(선반식 배치, 회전 허용). 실제 배치는 Cutting Pro 최적화가 한다 — 여기선 모자라는지 보는 데만 쓴다."""
-    W, H = sheet_w - 2 * trim, sheet_h - 2 * trim
+def _shelves(pieces: list[tuple[float, float]], W: float, H: float, gap: float) -> int:
+    """방향이 정해진 조각들을 선반식으로 배치 (높이 큰 순, 먼저 맞는 선반). 원판 수."""
+    sheets: list[dict] = []                 # {선반: [[높이, 쓴 폭]], 쓴 높이}
+    for w, h in sorted(pieces, key=lambda p: (-p[1], -p[0])):
+        for sh in sheets:
+            row = next((r for r in sh["선반"] if h <= r[0] and r[1] + gap + w <= W), None)
+            if row:
+                row[1] += gap + w
+                break
+            if sh["쓴_높이"] + gap + h <= H:
+                sh["선반"].append([h, w])
+                sh["쓴_높이"] += gap + h
+                break
+        else:
+            sheets.append({"선반": [[h, w]], "쓴_높이": h})
+    return len(sheets)
+
+
+def _mixed(pieces: list[tuple[float, float]], W: float, H: float) -> int:
+    """조각마다 눕힘/세움 중 들어가는 쪽 (예전 sheets_needed)."""
     items = sorted((tuple(sorted(p, reverse=True)) for p in pieces), key=lambda p: (-p[1], -p[0]))
-    sheets: list[list[list[float]]] = []   # 원판마다 선반 [남은 폭, 선반 높이]; 원판 남은 높이는 따로
+    sheets: list[list[list[float]]] = []
     left_h: list[float] = []
-    for a, b in items:                     # a ≥ b; 눕혀서(폭 a, 높이 b) 먼저, 안 되면 세워서
-        if a > W and a > H:
-            raise ValueError(f"{a}x{b} 조각이 원판({sheet_w}x{sheet_h})보다 큽니다.")
+    for a, b in items:
         placed = False
         for s, shelves in enumerate(sheets):
             for sh in shelves:
@@ -129,6 +172,32 @@ def sheets_needed(pieces: list[tuple[float, float]], sheet_w: float, sheet_h: fl
             sheets.append([[W - pw, ph]])
             left_h.append(H - ph)
     return len(sheets)
+
+
+def sheets_needed(pieces: list[tuple[float, float]], sheet_w: float, sheet_h: float, trim: float = 10,
+                  gap: float = 0, rotate: bool = True) -> int:
+    """원판 수 어림 (prototype 의 sheets_needed 와 demo 의 sheet_plan 을 합침, 12/14).
+    선반식 배치를 조각 방향 몇 가지로 해 보고 가장 적은 장수. 실제 배치는 Cutting Pro 최적화가 한다 — 모자라는지 보는 데만 쓴다.
+    trim = 원판 가장자리 여유(mm), gap = 조각 사이 간격(mm), rotate = 조각을 돌려 놓아도 되는지(무늬 방향이 있으면 False)."""
+    W, H = sheet_w - 2 * trim, sheet_h - 2 * trim
+    for w, h in pieces:
+        if not ((w <= W and h <= H) or (rotate and h <= W and w <= H)):
+            raise ValueError(f"{w:g}x{h:g} 조각이 원판({sheet_w:g}x{sheet_h:g}, 가장자리 {trim:g}mm 뺌)에 안 들어갑니다.")
+    if not pieces:
+        return 0
+    if not rotate:
+        return _shelves(list(pieces), W, H, gap)
+
+    def fit(p, first):
+        a, b = p if first else (p[1], p[0])
+        return (a, b) if a <= W and b <= H else (b, a)
+
+    lie = [fit((max(p), min(p)), True) for p in pieces]       # 긴 변을 가로로
+    stand = [fit((min(p), max(p)), True) for p in pieces]     # 긴 변을 세로로
+    tries = [_shelves(lie, W, H, gap), _shelves(stand, W, H, gap)]
+    if gap == 0:
+        tries.append(_mixed(pieces, W, H))
+    return min(tries)
 
 
 # ---------------------------------------------------------------- 상태 (이전에 본 것)
@@ -202,7 +271,10 @@ def gate(event: dict, state: State, samples: Path, stock_path: Path, margin: int
     """에이전트를 깨울지 먼저 거른다. {'깨움': bool, '판정': str, '사유': str, ...}"""
     path = samples / event["파일"]
     if event["종류"] == "주문":
-        rows = read_order(path)
+        try:
+            rows = read_order(path)
+        except (ValueError, OSError) as e:      # 읽을 수 없는 파일은 에이전트도 할 일이 없음 → 사람에게 이유만
+            return {"깨움": False, "판정": "읽기 실패", "주문": None, "사유": f"{e} — 파일 확인 필요"}
         oid = order_id(rows, path)
         prev = state.d["orders"].get(oid)
         if prev and prev["hash"] == fingerprint(rows):

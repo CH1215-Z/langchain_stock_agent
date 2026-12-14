@@ -23,6 +23,7 @@ SYSTEM = """당신은 유리 공장 현장 반장의 개인 비서입니다.
 2. 이전 상태가 있으면 compare_with_previous 로 무엇이 바뀌었는지 확인합니다.
 3. check_stock 으로 진행 중인 모든 주문 기준 두께별 원판이 모자라는지 확인합니다.
 4. write_worksheet 로 현장에서 바로 쓸 작업표를 만듭니다. notes 에는 반장이 알아야 할 것만 짧게 씁니다(바뀐 점, 모자라는 원판, 확인할 것).
+   read_order_file 에 '확인할 줄'이 있으면 몇 행을 확인해야 하는지 notes 와 마지막 답에 꼭 씁니다(행 번호는 도구 결과 그대로).
 5. 원판이 모자라면 plan_purchase 로 발주안(두께별 더 필요한 장수 = 부족 − 이미 승인된 발주, 공급처별 도착·금액, 추천)을 봅니다.
    '더_필요'가 0보다 큰 두께만 request_purchase 로 발주를 요청합니다(사람 승인 후 실행).
    공급처·두께·수량은 plan_purchase 의 '추천' 그대로 씁니다.
@@ -36,7 +37,7 @@ class Run:
     def __init__(self, root: Path, event: dict, state: shop.State, profile: dict, stock: dict | None = None):
         self.root, self.event, self.state, self.profile = root, event, state, profile
         self.path = root / "samples" / event["파일"]
-        self.rows = shop.read_order(self.path)
+        self.rows, self.problems, self.sheet = shop.read_order_checked(self.path)
         self.oid = shop.order_id(self.rows, self.path)
         self.stock = stock or shop.read_stock(root / "data" / "stock.csv")
         self.out = root / "output"
@@ -85,8 +86,13 @@ def make_tools(run: Run):
 
     @tool
     def read_order_file() -> str:
-        """지금 도착한 주문 파일(주문서 변환기 출력)의 원문 줄을 읽는다."""
-        return f"파일 {run.path.name}, 주문 {run.oid}, 고객 {run.rows[0].customer}\n" + table(run.rows)
+        """지금 도착한 주문 파일(주문서 변환기 출력, csv 또는 xlsx)의 줄과, 읽다가 확인이 필요했던 줄(행 번호)을 읽는다."""
+        where = f" ({run.sheet} 시트)" if run.sheet else ""
+        text = f"파일 {run.path.name}{where}, 주문 {run.oid}, 고객 {run.rows[0].customer}\n" + table(run.rows)
+        if run.problems:
+            text += f"\n확인할 줄 {len(run.problems)}개:\n" + "\n".join(
+                f"- {p['행']}행: {p['내용']} → {p['처리']}" for p in run.problems)
+        return text
 
     @tool
     def read_previous_order() -> str:
@@ -137,6 +143,10 @@ def make_tools(run: Run):
         lines += ["", "## 원판 (진행 중 주문 전체 기준, 어림)", "", "| 두께 | 원판 | 필요 | 재고 | 부족 |", "|---|---|---|---|---|"]
         for t, v in stock.items():
             lines.append(f"| {t:g}T | {v['원판']} | {v['필요']} | {v['재고']} | {'**' + str(v['부족']) + '**' if v['부족'] else 0} |")
+        if run.problems:     # 입력 오류는 코드가 그대로 적는다 (LLM 이 빠뜨려도 남게)
+            lines += ["", f"## 확인할 줄 (`{run.path.name}`" + (f" {run.sheet} 시트" if run.sheet else "") + ")", "",
+                      "| 행 | 내용 | 처리 |", "|---|---|---|"]
+            lines += [f"| {p['행']} | {p['내용']} | {p['처리']} |" for p in run.problems]
         lines += ["", "## 알릴 것", "", notes.strip(), "",
                   f"> 원판 수는 어림입니다. 실제 배치·절단선은 Cutting Pro 최적화로 만드세요(같이 만든 `주문_{run.oid}.csv`를 주문 편집 → 주문서 가져오기로 읽으면 됩니다)."]
         run.out.mkdir(exist_ok=True)

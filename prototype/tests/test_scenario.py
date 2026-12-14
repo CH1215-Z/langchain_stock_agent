@@ -57,6 +57,11 @@ SCENARIO = [
      lambda t: t["E5"]["관문"]["판정"] == "침묵(해결)" and "8T" in t["E5"]["최종"]),
     ("E6", "5T 입고 → 5T 해결, 닫은 8T는 다시 말 안 함",
      lambda t: "5T" in t["E6"]["최종"] and "8T" not in t["E6"]["최종"]),
+    ("E7", "xlsx 주문 → 작업표, 발주 없음",
+     lambda t: t["E7"]["관문"]["판정"] == "신규" and not t["E7"]["승인"] and out("작업표_SW-3.md").exists()),
+    ("E7", "입력 오류 6·8·10행을 작업표 '확인할 줄'에 남기고 마지막 답에도 알림",
+     lambda t: all(f"| {n} |" in out("작업표_SW-3.md").read_text("utf-8") for n in (6, 8, 10))
+     and all(str(n) in t["E7"]["최종"] for n in (6, 8, 10))),
 ]
 
 PROFILE = [
@@ -121,5 +126,8 @@ if __name__ == "__main__":
         t()
     import test_plan                                                                    # ③ 발주안
     for t in test_plan.TESTS:
+        t()
+    import test_order                                                                   # ④ 주문서 읽기
+    for t in test_order.TESTS:
         t()
     print("ok")

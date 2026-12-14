@@ -41,6 +41,41 @@ def read_table(path: Path, required: tuple[str, ...] = ()) -> list[dict]:
             if any(v is not None and str(v).strip() for v in r)]
 
 
+def cell_text(v) -> str:
+    """엑셀 칸 값을 글자로 (438.0 → '438', 빈 칸 → '')."""
+    if v is None:
+        return ""
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v).strip()
+
+
+def read_grids(path: Path) -> list[tuple[str, list[list[str]]]]:
+    """표 파일의 칸을 모두 글자로 읽는다. [(시트 이름, 줄들)] — csv 는 시트 하나(이름 ''), xlsx 는 활성 시트가 맨 앞."""
+    path = Path(path)
+    if path.suffix.lower() in (".xlsx", ".xlsm"):
+        from openpyxl import load_workbook
+
+        book = load_workbook(path, read_only=True, data_only=True)
+        try:
+            sheets = [book.active] + [ws for ws in book.worksheets if ws.title != book.active.title]
+            return [(ws.title, [[cell_text(v) for v in r] for r in ws.values]) for ws in sheets]
+        finally:
+            book.close()
+    if path.suffix.lower() == ".xls":
+        raise ValueError(f"{path.name}: 예전 엑셀(.xls)은 못 읽습니다. 엑셀에서 .xlsx 로 다시 저장하세요.")
+    raw = path.read_bytes()
+    for enc in ("utf-8-sig", "cp949"):
+        try:
+            text = raw.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    else:
+        raise ValueError(f"{path.name}: 글자 인코딩을 알 수 없습니다. UTF-8 또는 CP949로 저장하세요.")
+    return [("", [[c.strip() for c in r] for r in csv.reader(io.StringIO(text, newline=""))])]
+
+
 def to_day(value) -> date:
     """작업 시각을 날짜로. datetime, date, '2026-12-10 08:30:00', '2026-12-10', '261210' 을 받는다."""
     if isinstance(value, datetime):
