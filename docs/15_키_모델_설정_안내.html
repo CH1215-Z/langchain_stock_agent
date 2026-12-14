@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>키·모델 설정 안내</title>
+<style>
+@page { size: A4; margin: 14mm 14mm 16mm; }
+body { font-family: "NanumSquareRound", "Nanum Gothic", "Noto Sans CJK KR", sans-serif; font-size: 10pt; line-height: 1.55; color: #1d2433; }
+h1 { font-size: 18pt; margin: 0 0 2px; }
+.sub { color: #5b6475; margin-bottom: 10px; }
+h2 { font-size: 13pt; margin: 18px 0 6px; padding: 4px 8px; background: #eef3fb; border-left: 5px solid #2f6fd6; }
+h2.a { background: #fff4e5; border-color: #e08a00; }
+h2.b { background: #eaf7ee; border-color: #2f9e55; }
+h3 { font-size: 11pt; margin: 12px 0 4px; }
+table { border-collapse: collapse; width: 100%; margin: 4px 0 8px; }
+th, td { border: 1px solid #cfd6e3; padding: 4px 6px; vertical-align: top; text-align: left; }
+th { background: #f3f5f9; font-weight: bold; }
+code { font-family: "NanumGothicCoding", monospace; background: #f3f5f9; padding: 0 3px; border-radius: 3px; font-size: 9pt; }
+.box { border: 1px solid #cfd6e3; border-radius: 6px; padding: 8px 10px; margin: 8px 0; }
+.warn { border-color: #e0a100; background: #fffaf0; }
+.k { font-weight: bold; }
+.pb { page-break-before: always; }
+ul { margin: 4px 0 6px; padding-left: 18px; } li { margin: 2px 0; }
+.small { font-size: 8.5pt; color: #5b6475; }
+pre { font-family: 'NanumGothicCoding', monospace; background:#1d2433; color:#e8edf5; padding:8px 10px; border-radius:6px; font-size:9pt; line-height:1.45; white-space:pre-wrap; margin:4px 0 8px; }
+.step { display:inline-block; background:#2f6fd6; color:#fff; border-radius:50%; width:20px; height:20px; text-align:center; line-height:20px; font-weight:bold; margin-right:6px; }
+</style></head><body>
+<h1>키·모델 설정 안내 — 처음 한 번, 1분</h1>
+<div class="sub">떨어지기 전에 · 작성: C(개발) · 2026-12-14 · 팀원(A·B)과 진짜 AI로 돌려 볼 사람용</div>
+
+<div class="box"><span class="k">한 줄 요약</span> — <code>python setup_keys.py</code>를 <b>한 번</b> 실행해서 묻는 대로 답하면 끝. 그다음부터는 <code>python run.py</code>만 치면 됩니다. 설정 파일을 손으로 고칠 일이 없습니다.</div>
+
+<div class="box warn"><span class="k">키가 꼭 필요한가요?</span> 아니요. <b>키 없이도 모든 시연이 돌아갑니다</b>(대본 모델 = 정해진 답을 내는 연습용, 돈 안 듦, 결과가 늘 같음). 키는 <b>진짜 AI(Claude)</b>로 돌려 볼 때만 필요합니다.</div>
+
+<h2>0. 준비물</h2>
+<table>
+<tr><th style="width:24%">무엇</th><th>어디서</th><th style="width:16%">꼭?</th></tr>
+<tr><td><b>Claude 키</b></td><td><b>팀 키는 C에게 직접</b> 받기 (개인 메시지로 1:1). 내 키가 있으면 console.anthropic.com → API Keys</td><td>진짜 AI 쓸 때만</td></tr>
+<tr><td><b>LangSmith 키</b></td><td>smith.langchain.com → Settings → API Keys. AI가 무엇을 보고 어떤 도구를 썼는지 웹에서 보는 기록장</td><td>선택</td></tr>
+<tr><td>프로그램 설치</td><td>README "바로 실행" 대로 <code>pip install -r requirements.txt</code>까지 끝난 상태</td><td>꼭</td></tr>
+</table>
+
+<h2>1. 처음 한 번: <code>setup_keys.py</code></h2>
+<p><span class="step">1</span><code>prototype</code> 폴더에서 실행합니다 (가상 환경을 쓴다면 켠 상태로).</p>
+<pre>cd prototype
+python setup_keys.py</pre>
+<p><span class="step">2</span>묻는 대로 답합니다. 실제 화면은 이렇습니다.</p>
+<pre>Claude 키 붙여넣기 (화면에 안 보임, Enter = 나중에):          ← 붙여넣고 Enter (글자가 안 보이는 게 정상)
+LangSmith 키 붙여넣기 (화면에 안 보임, Enter = 건너뛰기):      ← 없으면 그냥 Enter
+
+기본 모델 (python run.py 를 그냥 칠 때 쓰는 모델)
+  1. 대본 모델 — 키 없이, 크레딧 안 씀. 결과가 늘 같음 (시험·시연 연습)
+  2. Claude Haiku 5.5 — 개발 중 진짜 LLM (싸고 빠름)
+  3. Claude Sonnet 5.5 — 최종 비교 때만 (팀이 크레딧을 같이 씀)
+번호 [2]:                                                     ← 보통 2 (그냥 Enter)
+
+저장함: Claude 키, AGENT_MODEL  →  .env
+기본 모델: haiku
+
+키 확인
+  Claude 키: 됨
+  LangSmith 키: 됨</pre>
+<p><span class="step">3</span>"<b>됨</b>"이 나오면 끝입니다. 키는 저장소 맨 위 <code>.env</code> 파일에 저장되고, 이 파일은 <b>git에 올라가지 않습니다</b>.</p>
+<ul class="small">
+<li>Windows에서 붙여넣기: PowerShell 창에서 <b>마우스 오른쪽 클릭</b> 또는 <b>Ctrl+V</b>. 화면에 아무것도 안 보여도 들어간 것입니다.</li>
+<li>키 확인은 키가 맞는지만 묻는 조회라 <b>크레딧을 쓰지 않습니다</b>.</li>
+</ul>
+
+<h2>2. 그다음부터: <code>python run.py</code>만</h2>
+<table>
+<tr><th style="width:44%">명령</th><th>하는 일</th></tr>
+<tr><td><code>python run.py</code></td><td>1번에서 고른 기본 모델로 주문 흐름 시연. 첫 줄에 어떤 모델인지 나옴</td></tr>
+<tr><td><code>python run.py --scenario 아침점검 --compare</code></td><td>다른 시연도 똑같이 (기본 모델로)</td></tr>
+<tr><td><code>python run.py --model 대본</code></td><td><b>이번 한 번만</b> 대본 모델로 (키·돈 없이)</td></tr>
+<tr><td><code>python run.py --model haiku</code></td><td>이번 한 번만 Haiku로</td></tr>
+<tr><td><code>python run.py --model sonnet</code></td><td>이번 한 번만 Sonnet으로 — <b>최종 비교 때만</b></td></tr>
+<tr><td><code>python tests/test_scenario.py</code></td><td>시험. 기본 모델이 뭐든 <b>항상 대본 모델</b>로 돎 (돈 안 듦)</td></tr>
+<tr><td><code>python tests/test_scenario.py --model haiku</code></td><td>진짜 AI가 대본과 같은 결과인지 항목별 비교</td></tr>
+</table>
+
+<h2>3. 바꾸고 싶을 때</h2>
+<table>
+<tr><th style="width:44%">하고 싶은 것</th><th>명령</th></tr>
+<tr><td>기본 모델만 바꾸기</td><td><code>python setup_keys.py --model 대본</code> (또는 <code>haiku</code>, <code>sonnet</code>)</td></tr>
+<tr><td>키를 새로 넣기 / 바꾸기</td><td><code>python setup_keys.py</code> 다시. 바꾸지 않을 칸은 Enter (지금 것 그대로)</td></tr>
+<tr><td>저장된 키가 되는지만 보기</td><td><code>python setup_keys.py --check</code></td></tr>
+<tr><td>인터넷이 안 될 때 저장만</td><td><code>python setup_keys.py --no-check</code></td></tr>
+</table>
+
+<h2>4. 이런 말이 나오면</h2>
+<table>
+<tr><th style="width:44%">화면</th><th>뜻과 할 일</th></tr>
+<tr><td>Claude 키: <b>안 됨 — 키가 틀렸거나 지워짐</b></td><td>앞뒤 공백이나 일부만 복사됐는지 확인하고 <code>setup_keys.py</code> 다시. 계속 안 되면 C에게</td></tr>
+<tr><td>확인 못 함 — 인터넷 연결을 확인</td><td>회사 방화벽·와이파이 문제일 수 있음. 저장은 이미 됐으니 나중에 <code>--check</code></td></tr>
+<tr><td>모델 … 을 쓰려면 Claude 키가 필요합니다</td><td>기본 모델이 Haiku인데 키가 없음. <code>setup_keys.py</code>로 키를 넣거나, 일단 <code>--model 대본</code></td></tr>
+<tr><td>(오프라인 대본 모델로 실행 …)</td><td>정상. 진짜 AI가 아니라 연습용으로 돈 것</td></tr>
+</table>
+
+<div class="box warn"><span class="k">⚠ 꼭 지킬 것</span>
+<ul>
+<li><b>키를 채팅방·문서·스크린샷·코드에 붙이지 않기.</b> 화면 녹화할 때 <code>.env</code> 파일을 열어 두지 않기.</li>
+<li><code>.env</code> 파일을 git에 올리거나 남에게 보내지 않기 (프로그램이 알아서 git에서 빼 둠).</li>
+<li>Claude 크레딧은 팀이 같이 씁니다. 개발·연습은 <b>대본 또는 Haiku</b>, <b>Sonnet은 12/19~20 최종 비교 때만</b>.</li>
+<li>키가 새어 나간 것 같으면 바로 C에게 알리기 (키를 지우고 새로 만듦).</li>
+</ul></div>
+
+</body></html>

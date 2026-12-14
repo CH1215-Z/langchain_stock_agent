@@ -64,6 +64,8 @@ python -m agent.forecast ../db/02_data.sql              # 사용량 예측 오�
 ```
 
 ### 진짜 LLM으로
+그림으로 된 안내(2쪽): [`docs/15_키_모델_설정_안내.pdf`](docs/15_키_모델_설정_안내.pdf)
+
 1. **처음 한 번** `python setup_keys.py` — 묻는 대로 Claude 키, LangSmith 키(선택)를 붙여넣고 기본 모델(1 대본 / 2 Haiku / 3 Sonnet)을 고릅니다. 키는 화면에 안 보이게 입력받고, 저장소 맨 위 `.env` 에 저장한 뒤 키가 되는지까지 확인해 줍니다 (`.env` 는 git에 안 올라감).
 2. 그다음부터는 `python run.py` 만 — 고른 모델로 돕니다. 한 번만 다른 모델로: `--model haiku` / `--model sonnet` / `--model 대본`. 개발 중에는 Haiku만, Sonnet은 최종 비교 때만.
 3. 대본 모델과 같은 결과인지 비교: `python tests/test_scenario.py --model haiku`
