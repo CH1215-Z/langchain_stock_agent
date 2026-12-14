@@ -34,6 +34,7 @@
 | 누구 (사람 / AI) | 무엇 | 건드리는 파일·폴더 | 브랜치 | 시작 |
 |---|---|---|---|---|
 | C / Claude Code (클라우드) | A 확정 6건 반영 (프로필 이름·기본 절약형·반장 카드, 여유 일 단위 통일, 잠정 표시 정리) | `prototype/profile*.json`, `prototype/run.py`, `prototype/agent/`, `prototype/tests/`, `prototype/README.md`, `README.md`, `docs/09_A_정리안_답변.md`, A의 새 PDF를 `docs/`로 옮김 | `c/a-rules` | 12/14 19:10 |
+| B / Codex | 3일 시연 날짜·안정형 검산 반영 | `demo/morning_check/`, `docs/08_3일_시연_시나리오_초안.md`, `HANDOFF.md` | main | 12/14 15:45 |
 
 ## 지금 상태
 - B 시연 리허설: [시제품 리허설 MP4](demo/시제품_시연_리허설.mp4)에 E2 중복 침묵, E3 수정 작업표·발주 승인, E4 거절 보류, 입고 후 해결을 담음. 오프라인 대본 모델로 실행한 결과를 자막과 함께 편집한 무음 영상.
