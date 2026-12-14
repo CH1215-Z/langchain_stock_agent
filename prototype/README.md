@@ -22,7 +22,9 @@ python run.py                                        # 키 없이: 대본 모델
 python run.py --model anthropic:claude-haiku-5-5     # 진짜 LLM (저장소 루트 .env 의 ANTHROPIC_API_KEY, 클라우드는 AGENT_API_KEY)
 python run.py --profile profile_원판절약.json         # 선호를 바꿔 다시 실행
 python run.py --ask                                  # 발주 승인을 터미널에서 직접
-python tests/test_scenario.py                        # 시험 (대본 모델 시나리오 + 사용량)
+python run.py --scenario 아침점검 --profile 절약형    # B의 3일 아침 점검 시연 (성향 이름 또는 파일 이름)
+python run.py --scenario 아침점검 --compare          # 같은 3일을 절약형·안정형으로 돌려 나란히 비교
+python tests/test_scenario.py                        # 시험 (대본 모델 시나리오 + 사용량 + 아침 점검)
 python tests/test_scenario.py --model anthropic:claude-haiku-5-5   # 진짜 LLM이 대본과 같은 결과인지 항목별 비교
 ```
 LangSmith에 남기려면 `LANGSMITH_TRACING=true`, `LANGSMITH_API_KEY`를 설정하세요. 따로 설정하지 않아도 `runs/trace_*.jsonl`에
@@ -41,6 +43,25 @@ python -m agent.usage samples/작업기록_예시.csv profile.json     # profile
 - 설정(`profile.json`, 기획(A)이 정할 값 R1·R8 — `docs/06_규칙표_구성안.md`):
   `사용량_기간_일`(14), `사용량_기준`(`기계가 돈 날` 또는 `달력일`), `잔재_짧은변_mm`(0 = 잔재도 셈). 괄호는 지금 기본값 = db 뷰와 같은 동작.
 
+## 재고 전망 관문 + 아침 점검 (② — `agent/outlook.py`, `agent/morning.py`)
+매일 아침 원판 한 규격의 전망을 **코드가** 계산하고(LLM 없음), 알려야 할 때만 에이전트를 깨웁니다.
+- 가용 = 현재고 + 소진 전에 도착할 승인 입고 − 주문 보정, 소진까지 = 가용 ÷ 하루 사용량
+- 공급처마다 발주 마감까지 = 소진까지 − 납기 − 여유 일수
+- 신호등: 🟢 충분(침묵) · 🟡 곧 주문(싼 곳 마감까지 1일 이하) · 🔴 지금 주문(싼 곳 마감 지남 → 빠른 곳) · ⚫ 바닥(소진 < 빠른 곳 납기)
+- 다시 알림은 단계가 더 나빠질 때만 (거절 뒤에도 같음). 충분해지면 기억을 지움
+- 수량 = 올림((납기 + 여유 + 보충 5일) × 하루 사용량 − 가용), 승인되면 `output/발주요청_*.md`, 납기 n일 뒤 아침 점검 전 입고
+- 성향(프로필): `profile_원판절약.json` = 절약형(여유 1일, 싼 곳), `profile.json` = 안정형(여유 2일, 빠른 곳)
+
+B의 3일 시연 결과 (대본 모델·Haiku 같음, 절약형은 `demo/morning_check/expected_results.csv`와 일치):
+
+| 점검 | 안정형 | 절약형 |
+|---|---|---|
+| D1 | 🟡 곧 주문 → 긴급 납품처 15장 780,000원 | 🟢 충분 |
+| D2 | 🟢 충분 | 🟢 충분 |
+| D3 | 🟢 충분 | 🟡 곧 주문 → 일반 납품처 29장 1,334,000원 |
+
+발주 단위·바닥 기준·주문 보정 기준값·입고 시점 등은 **잠정**이며 기획(A) 확인 대기 (`docs/09_A_정리안_답변.md`).
+
 ## 예제 시나리오 (`scenario.json`, `samples/`)
 | 이벤트 | 입력 | 결과 |
 |---|---|---|
@@ -57,6 +78,9 @@ python -m agent.usage samples/작업기록_예시.csv profile.json     # profile
 - `agent/shop.py`: 변환기 csv 읽기(Cutting Pro `OrderImport`와 같은 칸 이름·규칙), 재고, 상태, 원판 수 어림, 판단 관문
 - `agent/io.py`: csv(UTF-8/CP949)·xlsx 표 읽기, 날짜·치수 읽기 (demo에서 옮김)
 - `agent/usage.py`: 작업 기록 → 원판 종류별 하루 사용량 (①)
+- `agent/outlook.py`: 재고 전망 관문 — 소진일·공급처별 마감·신호등·발주 수량·다시 알림 판단 (②)
+- `agent/morning.py`: 아침 점검 Deep Agent(`check_outlook`, `request_purchase`(승인 필요), `record_hold`)와 시연 재생
+- `agent/trace.py`: 도구 호출 기록 정리 (run.py·morning.py 공용)
 - `agent/build.py`: Deep Agent(`create_deep_agent`), 도구 7개, `interrupt_on={"request_purchase": ...}`
 - `agent/offline_model.py`: 키 없이 흐름을 확인하는 대본 모델(시험·시연용, 제출 심사용 아님)
 - `run.py`: 이벤트 재생, 승인 처리, 기록

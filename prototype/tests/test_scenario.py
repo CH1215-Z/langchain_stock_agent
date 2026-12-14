@@ -107,4 +107,7 @@ if __name__ == "__main__":
     import test_usage                                                                   # ① 사용량 계산
     for t in test_usage.TESTS:
         t()
+    import test_morning                                                                 # ② 관문 + 아침 점검
+    for t in test_morning.TESTS:
+        t()
     print("ok")

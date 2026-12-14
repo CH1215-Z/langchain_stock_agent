@@ -37,6 +37,9 @@ class OfflineModel(BaseChatModel):
         def say(text):
             return ChatResult(generations=[ChatGeneration(message=AIMessage(content=text))])
 
+        if str(messages[last_h].content).startswith("[아침 점검"):
+            return self._morning(messages, last_h, done, names, res, call, say)
+
         for step in ORDER:
             if step not in names:
                 return call(step)
@@ -75,3 +78,29 @@ class OfflineModel(BaseChatModel):
         if rejected:
             summary += " 발주는 거절되어 보류했습니다."
         return say(summary)
+
+    def _morning(self, messages, last_h, done, names, res, call, say):
+        """아침 점검: 전망 확인 → 추천 그대로 발주 요청 → 거절이면 보류 → 알림."""
+        if "check_outlook" not in names:
+            return call("check_outlook")
+        v = json.loads(res["check_outlook"])
+        rec = v["추천"]
+        rejected = [m for m in done if m.name == "request_purchase" and m.status == "error"]
+        asked = any(tc["name"] == "request_purchase" for m in messages[last_h:] if isinstance(m, AIMessage)
+                    for tc in m.tool_calls)
+        cheap = min(v["공급처"], key=lambda s: (s["단가"], s["납기_일"]))
+        if rec and not asked:
+            reason = (f"{v['원판']} 하루 {v['하루_사용']}장 사용, 가용 {v['가용']}장, 소진까지 {v['소진까지_일']}일, "
+                      f"{cheap['이름']} 마감까지 {cheap['마감까지_일']}일 ({v['단계']})")
+            if v["단계"] == "바닥":
+                reason += " — 발주로는 생산 중단을 막을 수 없음, 작업 계획 조정 필요"
+            return call("request_purchase", supplier=rec["공급처"], quantity=rec["수량"], reason=reason)
+        if rejected and "record_hold" not in names:
+            return call("record_hold", reason=f"{v['원판']} 발주 거절됨 — 다시 묻지 않고, 단계가 더 나빠지면 다시 알림")
+        sup = ", ".join(f"{s['이름']} 마감까지 {s['마감까지_일']}일·장당 {s['단가']:,}원" for s in v["공급처"])
+        head = f"{v['신호']} {v['원판']} 소진까지 {v['소진까지_일']}일 ({sup})."
+        if rejected:
+            return say(head + " 발주는 거절되어 보류했습니다.")
+        if rec:
+            return say(head + f" {rec['공급처']} {rec['수량']}장(약 {rec['금액']:,}원) 발주를 보냈습니다.")
+        return say(head)
