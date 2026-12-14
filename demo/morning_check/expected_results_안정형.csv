@@ -1,0 +1,4 @@
+check_id,on_hand_sheets,approved_incoming_sheets,days_to_stockout,days_to_order,expected_alert_count,expected_approval_request_count,supplier_id,order_quantity_sheets,order_total_krw
+D1,34,0,5.56,0.56,1,1,express,15,780000
+D2,43,4,7.69,2.69,0,0,,,
+D3,41,0,6.71,1.71,0,0,,,
