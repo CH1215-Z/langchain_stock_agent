@@ -24,7 +24,8 @@ python run.py --profile profile_원판절약.json         # 선호를 바꿔 다
 python run.py --ask                                  # 발주 승인을 터미널에서 직접
 python run.py --scenario 아침점검 --profile 절약형    # B의 3일 아침 점검 시연 (성향 이름 또는 파일 이름)
 python run.py --scenario 아침점검 --compare          # 같은 3일을 절약형·안정형으로 돌려 나란히 비교
-python tests/test_scenario.py                        # 시험 (대본 모델 시나리오 + 사용량 + 아침 점검)
+python run.py --scenario 아침점검 --usage-log 작업기록.csv [--machine 기계]   # 하루 사용량을 작업 기록(①)에서 계산
+python tests/test_scenario.py                        # 시험 (대본 모델 시나리오 + 사용량 + 아침 점검 + 발주안)
 python tests/test_scenario.py --model anthropic:claude-haiku-5-5   # 진짜 LLM이 대본과 같은 결과인지 항목별 비교
 ```
 LangSmith에 남기려면 `LANGSMITH_TRACING=true`, `LANGSMITH_API_KEY`를 설정하세요. 따로 설정하지 않아도 `runs/trace_*.jsonl`에
@@ -62,6 +63,19 @@ B의 3일 시연 결과 (대본 모델·Haiku 같음, 절약형은 `demo/morning
 
 발주 단위·바닥 기준·주문 보정 기준값·입고 시점 등은 **잠정**이며 기획(A) 확인 대기 (`docs/09_A_정리안_답변.md`).
 
+## 발주안 (③ — `agent/plan.py`)
+발주가 필요할 때 **코드가** 공급처별 후보(수량·도착 예정·금액·마감·소진 전에 오는지)와 추천 1개·이유를 만들고,
+에이전트는 도구 `plan_purchase`로 그 표를 본 뒤 추천 그대로 `request_purchase(공급처, …)`를 부릅니다(승인 후에만 실행).
+- 추천: 바닥·지금 주문이면 빠른 곳, 그 밖에는 성향의 `공급처_선호`(절약형 싼 곳, 안정형 빠른 곳)
+- 아침 점검: 공급처마다 수량 = 올림((납기 + 여유 + 보충 5일) × 하루 사용량 − 가용), `발주_묶음_장` 단위
+- 주문 흐름(E3·E4): 더 필요 = 부족 − 이미 승인된 같은 두께 발주. 공급처·단가는 `data/suppliers.json`(가상, 8T 단가는 B 확인 필요)
+- 승인·거절 직후 **코드가** 작업표 맨 아래 "발주 처리 기록"에 1줄 남김 (A 결정 '가'): `- 8T 4장 발주 (긴급 납품처) — 승인됨 12/14 10:02`
+- 아침 점검의 하루 사용량은 `--usage-log`로 작업 기록에서 바로 계산 가능 (실제 기록으로 3353×2134 = 55장/9일 = 6.11장, 시험으로 확인)
+
+| 주문 흐름 E3 | 안정형(`profile.json`) | 절약형(`profile_원판절약.json`) |
+|---|---|---|
+| 8T 발주 | 4장 · 긴급 납품처 · 1일 뒤 · 332,000원 | 3장 · 일반 납품처 · 3일 뒤 · 222,000원 |
+
 ## 예제 시나리오 (`scenario.json`, `samples/`)
 | 이벤트 | 입력 | 결과 |
 |---|---|---|
@@ -79,9 +93,10 @@ B의 3일 시연 결과 (대본 모델·Haiku 같음, 절약형은 `demo/morning
 - `agent/io.py`: csv(UTF-8/CP949)·xlsx 표 읽기, 날짜·치수 읽기 (demo에서 옮김)
 - `agent/usage.py`: 작업 기록 → 원판 종류별 하루 사용량 (①)
 - `agent/outlook.py`: 재고 전망 관문 — 소진일·공급처별 마감·신호등·발주 수량·다시 알림 판단 (②)
-- `agent/morning.py`: 아침 점검 Deep Agent(`check_outlook`, `request_purchase`(승인 필요), `record_hold`)와 시연 재생
+- `agent/plan.py`: 발주안 — 공급처별 후보·추천과 이유, 발주 묶음 올림, `data/suppliers.json` 읽기 (③)
+- `agent/morning.py`: 아침 점검 Deep Agent(`check_outlook`, `plan_purchase`, `request_purchase`(승인 필요), `record_hold`)와 시연 재생
 - `agent/trace.py`: 도구 호출 기록 정리 (run.py·morning.py 공용)
-- `agent/build.py`: Deep Agent(`create_deep_agent`), 도구 7개, `interrupt_on={"request_purchase": ...}`
+- `agent/build.py`: Deep Agent(`create_deep_agent`), 도구 8개(발주안 `plan_purchase` 포함), 작업표 발주 처리 기록, `interrupt_on={"request_purchase": ...}`
 - `agent/offline_model.py`: 키 없이 흐름을 확인하는 대본 모델(시험·시연용, 제출 심사용 아님)
 - `run.py`: 이벤트 재생, 승인 처리, 기록
 

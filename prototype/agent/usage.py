@@ -130,6 +130,21 @@ def usage_from_profile(jobs: list[Job], profile: dict, machine: str | None = Non
                       min_short_side=float(p["잔재_짧은변_mm"]))
 
 
+def rate_for(jobs: list[Job], profile: dict, thickness: float, width: float, height: float,
+             machine: str | None = None) -> dict | None:
+    """원판 한 규격의 하루 사용량 (가로·세로 방향은 따지지 않음). 기록이 없으면 None.
+    machine 을 안 주면 기록의 기계를 모두 더한다 — 한 공장의 기록일 때만 맞음 (다른 공장 기계가 섞였으면 machine 을 줄 것)."""
+    want = (float(thickness), *sorted((float(width), float(height))))
+    per: dict[str, dict] = {}
+    for (m, (t, w, h)), r in usage_from_profile(jobs, profile, machine).items():
+        if (t, *sorted((w, h))) == want:            # 같은 기계에서 가로·세로만 바뀐 기록은 더한다 (일수는 기계마다 같음)
+            x = per.setdefault(m, {"기간_사용": 0, "기간_일수": r["기간_일수"], "마지막_날": str(r["마지막_날"])})
+            x["기간_사용"] += r["기간_사용"]
+    if not per:
+        return None
+    return {"하루_평균": sum(x["기간_사용"] / x["기간_일수"] for x in per.values()), "기계": per}
+
+
 def summary(jobs: list[Job], profile: dict | None = None) -> str:
     """사람이 보는 표 (하루 평균이 큰 순)."""
     p = {**DEFAULTS, **(profile or {})}

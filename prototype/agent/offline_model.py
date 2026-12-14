@@ -1,6 +1,6 @@
 """API 키 없이 흐름을 확인하는 대본 모델(시험·오프라인 시연용). 실제 제출은 --model 로 진짜 LLM을 쓴다.
 
-정해진 순서로 도구를 부르고, check_stock 결과를 보고 발주 여부만 고른다.
+정해진 순서로 도구를 부르고, 발주는 plan_purchase 의 추천 그대로 요청한다.
 """
 from __future__ import annotations
 
@@ -45,11 +45,7 @@ class OfflineModel(BaseChatModel):
                 return call(step)
 
         stock = json.loads(res["check_stock"])
-        m = re.search(r"발주 건: (\{.*\})", res["read_previous_order"])
-        bought = json.loads(m.group(1)) if m else {}
         short = {t: v for t, v in stock.items() if v["부족"]}
-        todo = {t: v for t, v in short.items()
-                if not (bought.get(t[:-1], {}).get("상태") == "승인" and bought[t[:-1]]["수량"] >= v["부족"])}
 
         if "write_worksheet" not in names:
             changes = json.loads(res["compare_with_previous"])
@@ -61,20 +57,28 @@ class OfflineModel(BaseChatModel):
                 notes.append(f"{t} 원판 {v['부족']}장 부족(필요 {v['필요']}, 재고 {v['재고']}).")
             return call("write_worksheet", notes=" ".join(notes) or "재고 안에서 진행 가능.")
 
+        if short and "plan_purchase" not in names:
+            return call("plan_purchase")
+        plan = json.loads(res.get("plan_purchase", "{}"))
         rejected = [m for m in done if m.name == "request_purchase" and m.status == "error"]
         asked = {json.dumps(tc["args"].get("thickness")) for m in messages[last_h:] if isinstance(m, AIMessage)
                  for tc in m.tool_calls if tc["name"] == "request_purchase"}
         if rejected and "record_hold" not in names:
             return call("record_hold", reason="발주 거절됨 — 부족한 원판 없이 진행할 수 있는 줄부터 작업, 재고 입고 기다림")
         if not rejected:
-            for t, v in todo.items():
+            for t, v in plan.items():
                 th = float(t[:-1])
-                if json.dumps(th) not in asked:
-                    return call("request_purchase", thickness=th, quantity=v["부족"],
-                                reason=f"진행 중 주문 기준 {t} 필요 {v['필요']}장, 재고 {v['재고']}장")
+                if v["더_필요"] and "추천" in v and json.dumps(th) not in asked:
+                    r = v["추천"]
+                    return call("request_purchase", supplier=r["공급처"], thickness=th, quantity=r["수량"],
+                                reason=f"진행 중 주문 기준 {t} 필요 {stock[t]['필요']}장, 재고 {stock[t]['재고']}장, "
+                                       f"부족 {v['부족']}장 중 승인된 발주 {v['승인된_발주']}장 뺌 — {v['추천_이유']}")
         summary = "작업표를 만들었습니다(output 폴더)."
         if short:
             summary += " 모자라는 원판: " + ", ".join(f"{t} {v['부족']}장" for t, v in short.items()) + "."
+        sent = [v["추천"] | {"두께": t} for t, v in plan.items() if v["더_필요"] and "추천" in v]
+        if sent and not rejected:
+            summary += " 발주: " + ", ".join(f"{r['두께']} {r['수량']}장 {r['공급처']}({r['도착']}, 약 {r['금액']:,}원)" for r in sent) + "."
         if rejected:
             summary += " 발주는 거절되어 보류했습니다."
         return say(summary)
@@ -84,6 +88,8 @@ class OfflineModel(BaseChatModel):
         if "check_outlook" not in names:
             return call("check_outlook")
         v = json.loads(res["check_outlook"])
+        if v["추천"] and "plan_purchase" not in names:
+            return call("plan_purchase")
         rec = v["추천"]
         rejected = [m for m in done if m.name == "request_purchase" and m.status == "error"]
         asked = any(tc["name"] == "request_purchase" for m in messages[last_h:] if isinstance(m, AIMessage)
@@ -102,5 +108,5 @@ class OfflineModel(BaseChatModel):
         if rejected:
             return say(head + " 발주는 거절되어 보류했습니다.")
         if rec:
-            return say(head + f" {rec['공급처']} {rec['수량']}장(약 {rec['금액']:,}원) 발주를 보냈습니다.")
+            return say(head + f" {rec['공급처']} {rec['수량']}장(약 {rec['금액']:,}원) 발주를 보냈습니다 — {rec['이유']}.")
         return say(head)

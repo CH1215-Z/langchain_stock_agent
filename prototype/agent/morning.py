@@ -22,12 +22,13 @@ SYSTEM = """당신은 유리 공장 현장 반장의 개인 비서입니다.
 반장 성향: {성향} — 재고 여유 {여유_일}일, 공급처는 {공급처_선호} 우선
 
 매일 아침 재고 점검에서 원판이 곧 떨어질 것 같을 때만 깨워집니다. 다음 순서로 일합니다.
-1. check_outlook 으로 재고 전망(소진까지 남은 날, 공급처별 마감·단가, 신호등 단계, 추천 발주)을 확인합니다.
-2. request_purchase 로 발주를 요청합니다(반장 승인 후 실행). 공급처와 수량은 check_outlook 의 '추천' 그대로 씁니다.
+1. check_outlook 으로 재고 전망(소진까지 남은 날, 공급처별 마감·단가, 신호등 단계)을 확인합니다.
+2. plan_purchase 로 발주안(공급처별 수량·도착·금액, 추천과 이유)을 봅니다.
+3. request_purchase 로 발주를 요청합니다(반장 승인 후 실행). 공급처와 수량은 plan_purchase 의 '추천' 그대로 씁니다.
    reason 에는 하루 사용량, 가용 재고, 소진까지 남은 날, 마감까지 남은 날을 도구 결과의 숫자 그대로 씁니다.
    단계가 '바닥'이면 발주로는 생산 중단을 막을 수 없다는 점도 reason 에 씁니다.
-3. 발주가 거절되면 다시 요청하지 말고 record_hold 로 보류 사유를 남깁니다.
-마지막 답은 반장에게 보내는 두세 줄 알림입니다. 두 공급처의 마감까지 남은 날과 단가를 함께 적습니다.
+4. 발주가 거절되면 다시 요청하지 말고 record_hold 로 보류 사유를 남깁니다.
+마지막 답은 반장에게 보내는 두세 줄 알림입니다. 두 공급처의 마감까지 남은 날과 단가, 추천 이유를 함께 적습니다.
 추측한 숫자를 쓰지 말고 도구 결과의 숫자만 씁니다."""
 
 
@@ -38,12 +39,15 @@ def t(s: str) -> datetime:
 class Morning:
     """3일 시연의 재고 상태: 현재고, 발주(예정 입고), 마지막으로 알린 단계."""
 
-    def __init__(self, spec: dict, profile: dict, out: Path):
+    def __init__(self, spec: dict, profile: dict, out: Path, usage: dict | None = None):
         h, d = spec["historical_usage"], spec["demo_inputs"]
         self.spec, self.profile, self.out = spec, profile, out
         self.item = spec["item"]
         self.size = f"{self.item['thickness_mm']:g}T {self.item['width_mm']:g}x{self.item['height_mm']:g}"
-        self.daily = h["sheets_used"] / h["working_days"]
+        if usage:                           # ① 작업 기록에서 계산한 하루 사용량
+            self.daily, self.usage_source = usage["하루_평균"], "작업 기록"
+        else:                               # 시연 입력의 과거 사용량
+            self.daily, self.usage_source = h["sheets_used"] / h["working_days"], "시연 입력"
         self.on_hand = float(d["initial_on_hand_sheets"])
         self.suppliers = [ol.Supplier(s["id"], s["name"], s["lead_days"], s["unit_price_krw"]) for s in d["suppliers"]]
         self.orders: list[float] = [float(d.get("open_order_demand_sheets", 0))] if d.get("open_order_demand_sheets") else []
@@ -60,14 +64,24 @@ class Morning:
             p["받음"] = True
 
     def view(self, now: datetime) -> dict:
-        return ol.outlook(self.on_hand, self.daily, self.suppliers, self.profile, self.incoming(now), self.orders)
+        return ol.outlook(self.on_hand, self.daily, self.suppliers, self.profile, self.incoming(now), self.orders, now)
 
 
 def make_tools(m: Morning, check: dict, now: datetime, actions: list):
     @tool
     def check_outlook() -> str:
         """오늘 아침 원판 재고 전망: 하루 사용량, 가용 재고, 소진까지 남은 날, 공급처별 마감까지 남은 날·단가, 신호등 단계, 추천 발주."""
-        return json.dumps({"원판": m.size, **m.view(now)}, ensure_ascii=False)
+        v = m.view(now)
+        return json.dumps({"원판": m.size, "사용량_출처": m.usage_source, **{k: x for k, x in v.items() if k != "발주안"}},
+                          ensure_ascii=False)
+
+    @tool
+    def plan_purchase() -> str:
+        """발주안: 공급처마다 발주 수량·도착 예정·금액·마감까지 남은 날·소진 전에 오는지, 그리고 추천 1개와 이유 (코드 계산)."""
+        v = m.view(now)
+        if v["발주안"] is None:
+            return json.dumps({"원판": m.size, "단계": v["단계"], "발주안": "필요 없음(충분)"}, ensure_ascii=False)
+        return json.dumps({"원판": m.size, "단계": v["단계"], "후보": v["발주안"], "추천": v["추천"]}, ensure_ascii=False)
 
     @tool
     def request_purchase(supplier: str, quantity: int, reason: str) -> str:
@@ -93,7 +107,7 @@ def make_tools(m: Morning, check: dict, now: datetime, actions: list):
         actions.append({"행동": "보류", "사유": reason})
         return "기록함"
 
-    return [check_outlook, request_purchase, record_hold]
+    return [check_outlook, plan_purchase, request_purchase, record_hold]
 
 
 def run_check(m: Morning, check: dict, now: datetime, model, decide) -> dict:
@@ -142,9 +156,10 @@ def run_check(m: Morning, check: dict, now: datetime, model, decide) -> dict:
     return rec
 
 
-def replay(spec: dict, profile: dict, model, out: Path, decide) -> list[dict]:
-    """시연 이벤트를 시간 순서대로 재생. decide(check, action_request) -> 승인 여부."""
-    m = Morning(spec, profile, out)
+def replay(spec: dict, profile: dict, model, out: Path, decide, usage: dict | None = None) -> list[dict]:
+    """시연 이벤트를 시간 순서대로 재생. decide(check, action_request) -> 승인 여부.
+    usage = usage.rate_for(...) 결과를 주면 시연 입력의 과거 사용량 대신 그 하루 사용량을 쓴다."""
+    m = Morning(spec, profile, out, usage)
     recs = []
     for ev in sorted(spec["demo_inputs"]["events"], key=lambda e: e["at"]):
         now = t(ev["at"])

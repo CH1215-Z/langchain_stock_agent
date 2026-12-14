@@ -12,7 +12,7 @@
                🔴 지금 주문: 싼 곳 마감이 지남                   → 빠른 곳으로 바꿔 알림
                ⚫ 바닥     : 소진까지 < 빠른 곳 납기 (잠정, C 추천) → 주문으로는 못 막음, 작업 계획 조정
 
-    발주 수량  = 올림((납기 + 여유 일수 + 보충_일) × 하루 사용량 − 가용 재고) 을 '발주_묶음_장' 단위로 올림
+    발주안     = 공급처별 수량·도착·금액과 추천 1개 → plan.py (③)
 
     주문 보정 (잠정, C 추천 '섞기'): 볼 기간 = 싼 곳 납기 + 여유 일수
       평소 크기 주문(그 규격 '큰_주문_기준_일' 일치 이하): 평균 × 볼 기간 과 주문 합 중 큰 쪽 → 평균보다 넘는 만큼만 뺌
@@ -21,7 +21,10 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from datetime import datetime
+
+from . import plan as pl
+from .plan import Supplier  # noqa: F401  (예전처럼 outlook.Supplier 로도 씀)
 
 STAGES = ["충분", "곧 주문", "지금 주문", "바닥"]
 LIGHT = {"충분": "🟢", "곧 주문": "🟡", "지금 주문": "🔴", "바닥": "⚫"}
@@ -34,14 +37,6 @@ DEFAULTS = {
     "발주_묶음_장": 1,        # 잠정 (C 추천 1장 단위)
     "큰_주문_기준_일": 3,     # 잠정 (C 추천, 값은 A)
 }
-
-
-@dataclass(frozen=True)
-class Supplier:
-    id: str
-    name: str
-    lead_days: float
-    unit_price: int
 
 
 def settings(profile: dict) -> dict:
@@ -60,7 +55,7 @@ def order_adjustment(daily: float, horizon: float, order_sheets: list[float], bi
 
 
 def outlook(on_hand: float, daily: float, suppliers: list[Supplier], profile: dict,
-            incoming: list[tuple[float, float]] = (), order_sheets: list[float] = ()) -> dict:
+            incoming: list[tuple[float, float]] = (), order_sheets: list[float] = (), now: datetime | None = None) -> dict:
     """원판 한 규격의 전망.
     incoming = [(장수, 도착까지 일수)]: 승인된 발주. 소진 전에 도착하는 것만 가용 재고에 넣는다.
     order_sheets = 진행 중 주문마다 필요한 장수."""
@@ -68,8 +63,7 @@ def outlook(on_hand: float, daily: float, suppliers: list[Supplier], profile: di
         raise ValueError("하루 사용량이 0이라 소진일을 계산할 수 없습니다 (사용 기록이 없는 규격).")
     p = settings(profile)
     safety = float(p["여유_일"])
-    cheap = min(suppliers, key=lambda s: (s.unit_price, s.lead_days))
-    fast = min(suppliers, key=lambda s: (s.lead_days, s.unit_price))
+    cheap, fast = pl.cheap_and_fast(suppliers)
     horizon = cheap.lead_days + safety
     adj = order_adjustment(daily, horizon, list(order_sheets), p["큰_주문_기준_일"])
 
@@ -90,14 +84,7 @@ def outlook(on_hand: float, daily: float, suppliers: list[Supplier], profile: di
     else:
         stage = "충분"
 
-    if stage == "곧 주문" and p["공급처_선호"] == "싼 곳":
-        pick = cheap
-    else:
-        pick = fast            # 빠른 곳 선호, 또는 싼 곳 마감이 지남·바닥
-    raw = (pick.lead_days + safety + float(p["보충_일"])) * daily - available
-    pack = max(1, int(p["발주_묶음_장"]))
-    qty = 0 if raw <= 0 else math.ceil(math.ceil(round(raw, 6)) / pack) * pack
-
+    plan = None if stage == "충분" else pl.for_outlook(daily, available, days_left, suppliers, p, stage, now)
     return {
         "단계": stage, "신호": LIGHT[stage],
         "하루_사용": round(daily, 3), "현재고": on_hand, "입고_예정_반영": counted,
@@ -105,9 +92,9 @@ def outlook(on_hand: float, daily: float, suppliers: list[Supplier], profile: di
         "가용": round(available, 2), "소진까지_일": round(days_left, 2),
         "공급처": [{"이름": s.name, "납기_일": s.lead_days, "단가": s.unit_price,
                     "마감까지_일": round(deadlines[s.id], 2), "마감_지남": deadlines[s.id] < 0} for s in suppliers],
-        "추천": None if stage == "충분" else {
-            "공급처": pick.name, "공급처_id": pick.id, "수량": qty, "금액": qty * pick.unit_price,
-            "근거": f"(납기 {pick.lead_days:g} + 여유 {safety:g} + 보충 {float(p['보충_일']):g}일) × {daily:.3f} − 가용 {available:.2f}"},
+        "추천": None if plan is None else {k: plan["추천"][k] for k in ("공급처", "공급처_id", "수량", "금액", "근거")}
+                | {"이유": plan["추천_이유"]},
+        "발주안": None if plan is None else plan["후보"],
         "설정": {k: p[k] for k in ("여유_일", "알림_마감_일", "공급처_선호", "보충_일", "발주_묶음_장", "큰_주문_기준_일")},
     }
 

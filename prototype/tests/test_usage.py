@@ -10,7 +10,7 @@ sys.path.insert(0, str(ROOT))
 
 from dataclasses import replace  # noqa: E402
 
-from agent.usage import (CALENDAR, Job, load_aliases, read_job_log, same_machine, summary,  # noqa: E402
+from agent.usage import (CALENDAR, Job, load_aliases, rate_for, read_job_log, same_machine, summary,  # noqa: E402
                          usage_from_profile, usage_rate)
 
 SAMPLE = ROOT / "samples" / "작업기록_예시.csv"
@@ -110,11 +110,25 @@ def test_matches_db_view():
     real = [j for j in merged if j.real and j.machine == m]
     assert (len(real), len({j.day for j in real})) == (251, 17)
     assert usage_rate(merged, m) == r
+    # ③ 아침 점검이 쓰는 한 규격 사용량: B 시연의 55장/9일과 같음 (가로·세로 바뀐 기록도 같은 규격)
+    one = rate_for(merged, {}, 5, 2134, 3353, m)
+    assert one["기계"][m]["기간_사용"] == 55 and round(one["하루_평균"], 2) == 6.11
+
+
+def test_rate_for_merges_orientation():
+    log = ("start,machine,simulation,glass_x,glass_y,thickness\n"
+           "2026-12-01,가,0,3353,2134,5\n2026-12-01,가,0,2134,3353,5\n2026-12-02,가,0,3353,2134,5\n"
+           "2026-12-02,가,1,3353,2134,5\n2026-12-02,다른공장,0,3353,2134,5\n")
+    jobs = read_job_log(write(log), aliases={})
+    assert rate_for(jobs, {}, 5, 3353, 2134, "가") == {"하루_평균": 1.5, "기계": {"가": {"기간_사용": 3, "기간_일수": 2,
+                                                                                    "마지막_날": "2026-12-02"}}}
+    assert rate_for(jobs, {}, 5, 3353, 2134)["하루_평균"] == 2.5                       # 기계를 안 주면 모두 더함
+    assert rate_for(jobs, {}, 8, 3353, 2134) is None
 
 
 TESTS = [test_sample_excludes_simulation_and_test_mode, test_profile_settings_change_result,
          test_window_is_last_n_days_including_last_day, test_reads_xlsx_cp949_and_reports_bad_rows, test_same_machine_after_reinstall,
-         test_matches_db_view]
+         test_matches_db_view, test_rate_for_merges_orientation]
 
 if __name__ == "__main__":
     for t in TESTS:

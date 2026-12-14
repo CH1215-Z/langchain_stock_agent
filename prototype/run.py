@@ -6,6 +6,7 @@
     python run.py --ask                    # 승인을 터미널에서 직접 (scenario 의 '승인' 대신)
     python run.py --scenario 아침점검 --profile 절약형   # B의 3일 아침 점검 시연 (demo/morning_check)
     python run.py --scenario 아침점검 --compare          # 같은 3일을 성향별로 돌려 나란히 비교
+    python run.py --scenario 아침점검 --usage-log 작업기록.csv   # 하루 사용량을 작업 기록(①)에서 계산
 
 LANGSMITH_TRACING=true, LANGSMITH_API_KEY 를 두면 LangSmith 에도 같은 실행이 남는다.
 """
@@ -17,15 +18,17 @@ import os
 import shutil
 import sys
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 from langgraph.types import Command
 
-from agent import morning, shop
-from agent.build import Run, build
+from agent import morning, shop, usage
+from agent.build import Run, build, note_decision
 from agent.trace import trace_of
 
 ROOT = Path(__file__).resolve().parent
+KST = ZoneInfo("Asia/Seoul")
 SCENARIOS = {"아침점검": ROOT.parent / "demo" / "morning_check" / "scenario_input.json"}
 
 try:  # .env 가 있으면 키를 읽음 (prototype 폴더 또는 저장소 루트). 이미 설정된 환경 변수는 덮어쓰지 않음
@@ -64,6 +67,7 @@ def handle(event: dict, state: shop.State, profile: dict, model, ask: bool) -> d
            f"(관문 판정: {g['판정']}, 주문 {g['주문']}). 처리해 주세요.")
     result = agent.invoke({"messages": [{"role": "user", "content": msg}]}, cfg)
     rec["승인"] = []
+    pending = []
     while result.get("__interrupt__"):
         req = result["__interrupt__"][0].value
         decisions = []
@@ -77,8 +81,13 @@ def handle(event: dict, state: shop.State, profile: dict, model, ask: bool) -> d
                              {"type": "reject", "message": "반장이 발주를 거절함. 다시 요청하지 말고 보류 사유를 기록할 것."})
             rec["승인"].append({"요청": a["name"], "인자": a["args"], "결정": "승인" if ok else "거절"})
             if not ok:
-                state.d["purchases"][f"{a['args']['thickness']:g}"] = {"상태": "거절", "수량": a["args"]["quantity"], "주문": run.oid}
+                state.d["purchases"][f"{a['args']['thickness']:g}"] = {"상태": "거절", "수량": a["args"]["quantity"], "주문": run.oid,
+                                                                     "공급처": a["args"].get("supplier")}
+            pending.append((a["args"], ok, datetime.now(KST).strftime("%m/%d %H:%M")))
         result = agent.invoke(Command(resume={"decisions": decisions}), cfg)
+        for args, ok, when in pending:          # 승인이면 요청서를 쓴 뒤에, 작업표에 처리 결과 1줄 (A 결정 '가')
+            rec.setdefault("작업표_기록", []).append(note_decision(run, args, ok, when))
+        pending.clear()
 
     rec["도구"] = trace_of(result["messages"])
     rec["행동"] = run.actions
@@ -131,7 +140,16 @@ def run_morning(spec: dict, a, model, profile: dict):
         name = prof.get("성향", prof["선호"]).replace(" ", "")
         print(f"\n👷 반장 성향: {name} — 재고 여유 {prof.get('여유_일', 1)}일, 공급처 {prof.get('공급처_선호', '싼 곳')} 우선, "
               f"작업표 {prof['선호']}")
-        recs = morning.replay(spec, prof, model, ROOT / "output", decide)
+        use = None
+        if a.usage_log:
+            it = spec["item"]
+            use = usage.rate_for(usage.read_job_log(Path(a.usage_log)), prof, it["thickness_mm"], it["width_mm"], it["height_mm"],
+                                 a.machine)
+            if use is None:
+                raise SystemExit(f"{a.usage_log} 에 {it['id']} 사용 기록이 없습니다.")
+            print(f"   하루 사용량 {use['하루_평균']:.2f}장 — 작업 기록 {a.usage_log} ("
+                  + ", ".join(f"{m} {r['기간_사용']}장/{r['기간_일수']}일" for m, r in use["기계"].items()) + ")")
+        recs = morning.replay(spec, prof, model, ROOT / "output", decide, use)
         log = ROOT / "runs" / f"trace_아침점검_{name}.jsonl"
         log.write_text("".join(json.dumps(r, ensure_ascii=False, default=str) + "\n" for r in recs), "utf-8")
         for r in recs:
@@ -158,6 +176,8 @@ def main():
     ap.add_argument("--profile", default="profile.json", help="파일 이름 또는 성향 이름 (절약형, 안정형)")
     ap.add_argument("--scenario", default="scenario.json", help="파일 경로, 또는 '아침점검' (B의 3일 시연)")
     ap.add_argument("--compare", action="store_true", help="아침 점검을 성향별로 돌려 나란히 비교")
+    ap.add_argument("--usage-log", help="아침 점검: 하루 사용량을 이 작업 기록(csv/xlsx)에서 계산 (없으면 시연 입력의 과거 사용량)")
+    ap.add_argument("--machine", help="--usage-log 에서 이 기계만 (다른 공장 기계가 섞인 기록일 때)")
     ap.add_argument("--only", help="이 이벤트 id 까지만 (예: E3)")
     ap.add_argument("--ask", action="store_true", help="승인을 터미널에서 묻기")
     ap.add_argument("--keep", action="store_true", help="이전 상태를 지우지 않고 이어서")

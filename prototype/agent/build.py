@@ -10,20 +10,22 @@ from deepagents import create_deep_agent
 from langchain_core.tools import tool
 from langgraph.checkpoint.memory import MemorySaver
 
+from . import plan as pl
 from . import shop
 
 SYSTEM = """당신은 유리 공장 현장 반장의 개인 비서입니다.
 사용자: {대상}
 목표: {목표}
-선호: {선호} (작업표 순서에 반영), 재고 여유 {재고_여유_장}장
+선호: {선호} (작업표 순서에 반영), 재고 여유 {재고_여유_장}장, 공급처는 {공급처_선호} 우선
 
 주문서 변환기가 저장한 주문 파일이 도착하면 다음 순서로 일합니다.
 1. read_order_file 로 원문을, read_previous_order 로 같은 주문의 이전 상태를 확인합니다.
 2. 이전 상태가 있으면 compare_with_previous 로 무엇이 바뀌었는지 확인합니다.
 3. check_stock 으로 진행 중인 모든 주문 기준 두께별 원판이 모자라는지 확인합니다.
 4. write_worksheet 로 현장에서 바로 쓸 작업표를 만듭니다. notes 에는 반장이 알아야 할 것만 짧게 씁니다(바뀐 점, 모자라는 원판, 확인할 것).
-5. 원판이 모자랄 때만 request_purchase 로 발주를 요청합니다(사람 승인 후 실행). 부족 수량은 check_stock 결과의 '부족' 값 그대로 씁니다.
-   이미 '승인' 상태인 같은 두께 발주가 있고 그 수량으로 충분하면 다시 요청하지 않습니다.
+5. 원판이 모자라면 plan_purchase 로 발주안(두께별 더 필요한 장수 = 부족 − 이미 승인된 발주, 공급처별 도착·금액, 추천)을 봅니다.
+   '더_필요'가 0보다 큰 두께만 request_purchase 로 발주를 요청합니다(사람 승인 후 실행).
+   공급처·두께·수량은 plan_purchase 의 '추천' 그대로 씁니다.
 6. 할 일이 없으면 record_hold 로 이유만 남기고 끝냅니다. 발주가 거절되면 다시 요청하지 말고 record_hold 로 보류 사유를 남깁니다.
 마지막 답은 반장에게 보내는 두세 줄 요약입니다. 추측한 숫자를 쓰지 말고 도구 결과의 숫자만 씁니다."""
 
@@ -38,7 +40,43 @@ class Run:
         self.oid = shop.order_id(self.rows, self.path)
         self.stock = stock or shop.read_stock(root / "data" / "stock.csv")
         self.out = root / "output"
+        self.suppliers_path = root / "data" / "suppliers.json"
         self.actions: list[dict] = []     # 기록용: 실제로 실행된 바깥 행동 / 보류
+
+
+def purchase_plan(run: Run) -> dict:
+    """두께별 발주안. 더 필요 = 부족 − 이미 승인된 같은 두께 발주(아직 입고 전) 수량."""
+    rows = run.state.active_rows((run.oid, run.rows))
+    short = shop.shortage(rows, run.stock, int(run.profile.get("재고_여유_장", 0)))
+    prefer = run.profile.get("공급처_선호", "싼 곳")
+    out = {}
+    for t, v in short.items():
+        if not v["부족"]:
+            continue
+        bought = run.state.d["purchases"].get(f"{t:g}", {})
+        have = bought["수량"] if bought.get("상태") == "승인" else 0
+        more = max(0, v["부족"] - have)
+        item = {"부족": v["부족"], "승인된_발주": have, "더_필요": more, "원판": v["원판"]}
+        sups = pl.load_suppliers(run.suppliers_path, t)
+        if more and sups:
+            item |= pl.for_shortage(more, sups, prefer)
+        elif more:
+            item["메모"] = "이 두께의 공급처 단가가 data/suppliers.json 에 없음"
+        out[f"{t:g}T"] = item
+    return out
+
+
+def note_decision(run: Run, args: dict, ok: bool, when: str) -> str:
+    """A 결정 '가': 승인·거절 직후 코드가 작업표 맨 아래에 처리 결과 1줄을 덧붙인다 (LLM 관여 없음)."""
+    p = run.out / f"작업표_{run.oid}.md"
+    line = (f"- {args.get('thickness', 0):g}T {args.get('quantity')}장 발주 ({args.get('supplier', '공급처 미정')}) — "
+            f"{'승인됨' if ok else '거절됨(보류)'} {when}")
+    run.out.mkdir(exist_ok=True)
+    text = p.read_text("utf-8") if p.exists() else f"# 재단 작업표 — {run.oid}\n"
+    if "## 발주 처리 기록" not in text:
+        text = text.rstrip("\n") + "\n\n## 발주 처리 기록\n\n"
+    p.write_text(text + line + "\n", "utf-8")
+    return line
 
 
 def make_tools(run: Run):
@@ -114,17 +152,29 @@ def make_tools(run: Run):
         return f"작업표 저장: output/{p.name}, Cutting Pro 가져오기용: output/{c.name}"
 
     @tool
-    def request_purchase(thickness: float, quantity: int, reason: str) -> str:
-        """원판 발주 요청서를 공급처로 보낸다(바깥 행동 — 실행 전 반장 승인 필요). thickness=두께(mm), quantity=장수."""
+    def plan_purchase() -> str:
+        """발주안(코드 계산): 두께별 부족, 이미 승인된 발주, 더 필요한 장수, 공급처별 도착·단가·금액, 추천 공급처와 이유."""
+        return json.dumps(purchase_plan(run), ensure_ascii=False)
+
+    @tool
+    def request_purchase(supplier: str, thickness: float, quantity: int, reason: str) -> str:
+        """원판 발주 요청서를 공급처로 보낸다(바깥 행동 — 실행 전 반장 승인 필요). supplier=공급처 이름, thickness=두께(mm), quantity=장수."""
+        sups = pl.load_suppliers(run.suppliers_path, float(thickness))
+        sp = next((x for x in sups if x.name == supplier or x.id == supplier), None)
+        if sp is None:
+            return f"모르는 공급처: {supplier}. plan_purchase 의 공급처 이름을 쓰세요."
         s = run.stock.get(float(thickness), {})
         size = f'{s.get("폭", 0):g}x{s.get("높이", 0):g}' if s else "확인 필요"
         run.out.mkdir(exist_ok=True)
         p = run.out / f"발주요청_{run.oid}_{thickness:g}T.md"
         p.write_text(f"# 원판 발주 요청\n\n- 두께: {thickness:g}T\n- 원판: {size}\n- 수량: {quantity}장\n"
+                     f"- 공급처: {sp.name} (납기 {sp.lead_days:g}일, 장당 {sp.unit_price:,}원)\n"
+                     f"- 금액: 약 {quantity * sp.unit_price:,}원\n- 도착 예정: {pl.arrival(None, sp.lead_days)}\n"
                      f"- 관련 주문: {run.oid}\n- 사유: {reason}\n", "utf-8")
-        run.state.d["purchases"][f"{thickness:g}"] = {"상태": "승인", "수량": quantity, "주문": run.oid}
-        run.actions.append({"행동": "발주 요청 보냄", "두께": thickness, "수량": quantity, "파일": f"output/{p.name}"})
-        return f"승인되어 발주 요청서 보냄(output/{p.name})"
+        run.state.d["purchases"][f"{thickness:g}"] = {"상태": "승인", "수량": quantity, "주문": run.oid, "공급처": sp.name}
+        run.actions.append({"행동": "발주 요청 보냄", "두께": thickness, "공급처": sp.name, "수량": quantity,
+                            "금액": quantity * sp.unit_price, "파일": f"output/{p.name}"})
+        return f"승인되어 발주 요청서 보냄(output/{p.name}), {sp.name} {pl.arrival(None, sp.lead_days)} 도착 예정"
 
     @tool
     def record_hold(reason: str) -> str:
@@ -132,7 +182,8 @@ def make_tools(run: Run):
         run.actions.append({"행동": "보류", "사유": reason})
         return "기록함"
 
-    return [read_order_file, read_previous_order, compare_with_previous, check_stock, write_worksheet, request_purchase, record_hold]
+    return [read_order_file, read_previous_order, compare_with_previous, check_stock, write_worksheet, plan_purchase,
+            request_purchase, record_hold]
 
 
 def build(run: Run, model):
