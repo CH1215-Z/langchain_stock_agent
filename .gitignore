@@ -230,3 +230,5 @@ prototype/data/state.json
 # 고객 원본 주문서는 절대 올리지 않음
 customer_orders/
 *.xlsx
+# 예외: 직접 만든 가상 예제(실제 고객·회사 아님) — 파일 하나씩만 적는다
+!prototype/samples/세움빌라_C.xlsx
