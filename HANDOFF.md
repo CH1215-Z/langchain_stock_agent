@@ -28,6 +28,7 @@
 ## 작업 중 (시작할 때 한 줄 추가 → 바로 push, 끝나면 지우기 — `AGENTS.md` 2장)
 | 누구 (사람 / AI) | 무엇 | 건드리는 파일·폴더 | 브랜치 | 시작 |
 |---|---|---|---|---|
+| C / Claude Code (클라우드) | Windows 출력(UTF-8) + LangSmith 정리(프로젝트·태그·링크) | `prototype/run.py`, `prototype/agent/console.py`(새), `prototype/agent/morning.py`, `prototype/agent/usage.py`, `prototype/tests/`, `prototype/README.md`, `.env.example` | `c/console` | 12/14 16:20 |
 
 ## 지금 상태
 - B 시연 리허설: [시제품 리허설 MP4](demo/시제품_시연_리허설.mp4)에 E2 중복 침묵, E3 수정 작업표·발주 승인, E4 거절 보류, 입고 후 해결을 담음. 오프라인 대본 모델로 실행한 결과를 자막과 함께 편집한 무음 영상.
