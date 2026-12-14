@@ -26,14 +26,28 @@ def play(profile, decide=lambda check, req: True):
     return morning.replay(SPEC, profile, OfflineModel(), Path(tempfile.mkdtemp()), decide)
 
 
-def test_saving_profile_matches_b_expected():
-    recs = {r["이벤트"]["id"]: r for r in play(SAVE)}
-    for row in csv.DictReader((DEMO / "expected_results.csv").open(encoding="utf-8")):
+def matches_b_expected(profile, name):
+    """B의 기대 결과 csv(demo/morning_check)와 코드 결과가 같은지. 발주가 있는 줄은 공급처·수량·금액까지."""
+    recs = {r["이벤트"]["id"]: r for r in play(profile)}
+    names = {"standard": "일반 납품처", "express": "긴급 납품처"}
+    for row in csv.DictReader((DEMO / name).open(encoding="utf-8")):
         g, r = recs[row["check_id"]]["관문"], recs[row["check_id"]]
         got = (g["현재고"], g["입고_예정_반영"], g["소진까지_일"], g["싼_곳_마감까지_일"], int(g["깨움"]), len(r["승인"]))
         want = (float(row["on_hand_sheets"]), float(row["approved_incoming_sheets"]), float(row["days_to_stockout"]),
                 float(row["days_to_order"]), int(row["expected_alert_count"]), int(row["expected_approval_request_count"]))
-        assert got == want, (row["check_id"], got, want)
+        assert got == want, (name, row["check_id"], got, want)
+        if row.get("order_quantity_sheets"):
+            acts = [(a["공급처"], a["수량"], a["금액"]) for a in r["행동"] if a["행동"] == "발주 요청 보냄"]
+            assert acts == [(names[row["supplier_id"]], int(row["order_quantity_sheets"]), int(row["order_total_krw"]))], acts
+    return recs
+
+
+def test_safe_profile_matches_b_expected():
+    matches_b_expected(SAFE, "expected_results_안정형.csv")
+
+
+def test_saving_profile_matches_b_expected():
+    recs = matches_b_expected(SAVE, "expected_results.csv")
     d3 = recs["D3"]
     assert d3["관문"]["단계"] == "곧 주문"
     assert [(a["공급처"], a["수량"], a["금액"]) for a in d3["행동"]] == [("일반 납품처", 29, 1334000)]
@@ -90,7 +104,7 @@ def test_order_adjustment_mix():
     assert order_adjustment(6, 4, [15, 15], 3)["뺄_장"] == 6              # 평소 주문 합 30 > 평균 24: 넘는 6만
 
 
-TESTS = [test_saving_profile_matches_b_expected, test_safe_profile_orders_fast_on_d1_then_silent,
+TESTS = [test_saving_profile_matches_b_expected, test_safe_profile_matches_b_expected, test_safe_profile_orders_fast_on_d1_then_silent,
          test_rejection_records_hold_and_does_not_order, test_should_wake_only_when_worse, test_outlook_stages,
          test_incoming_counts_only_before_stockout, test_order_adjustment_mix]
 
