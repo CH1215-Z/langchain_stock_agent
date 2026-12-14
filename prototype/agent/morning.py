@@ -186,5 +186,19 @@ def replay(spec: dict, profile: dict, model, out: Path, decide, usage: dict | No
         return recs
 
 
+def extend_spec(spec: dict, path: Path) -> dict:
+    """'기반' 시연 입력(B의 파일)을 고치지 않고 이벤트를 더하고 점검별 승인/거절을 정한 시연 입력을 만든다."""
+    if "기반" not in spec:
+        return spec
+    base = json.loads((path.parent / spec["기반"]).read_text("utf-8"))
+    d = dict(base["demo_inputs"])
+    events = [dict(e) for e in d["events"]] + [dict(e) for e in spec.get("추가_이벤트", [])]
+    for e in events:
+        if e.get("id") in spec.get("결정", {}):
+            e["승인"] = spec["결정"][e["id"]]
+    d["events"] = events
+    return {**base, "name": spec.get("설명", base.get("name")), "짧은_이름": spec.get("짧은_이름"), "demo_inputs": d}
+
+
 def is_morning_spec(data) -> bool:
     return isinstance(data, dict) and "demo_inputs" in data and "historical_usage" in data

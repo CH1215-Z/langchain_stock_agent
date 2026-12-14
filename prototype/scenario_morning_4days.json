@@ -1,0 +1,10 @@
+{
+  "설명": "B의 3일 아침 점검(demo/morning_check/scenario_input.json)을 그대로 쓰고 하루를 더함 — A 제안 D4: D3 발주 거절 → 하루 뒤 싼 곳 마감이 지나 긴급 납품처로 다시 알림. 추가한 소비·결정은 가상",
+  "짧은_이름": "아침점검4일",
+  "기반": "../demo/morning_check/scenario_input.json",
+  "결정": {"D3": "거절"},
+  "추가_이벤트": [
+    {"at": "2026-12-12T17:00:00+09:00", "type": "stock_consumed", "quantity_sheets": 6},
+    {"id": "D4", "at": "2026-12-13T09:00:00+09:00", "type": "morning_check"}
+  ]
+}

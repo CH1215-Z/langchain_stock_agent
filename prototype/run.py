@@ -6,6 +6,7 @@
     python run.py --ask                    # 승인을 터미널에서 직접 (scenario 의 '승인' 대신)
     python run.py --scenario 아침점검 --profile 절약형   # B의 3일 아침 점검 시연 (demo/morning_check)
     python run.py --scenario 아침점검 --compare          # 같은 3일을 성향별로 돌려 나란히 비교
+    python run.py --scenario 아침점검4일 --compare       # + D4: D3 거절 → 하루 뒤 더 나빠져 다시 알림
     python run.py --scenario 아침점검 --usage-log 작업기록.csv   # 하루 사용량을 작업 기록(①)에서 계산
     python run.py --scenario 한주 --profile 절약형      # 주문 흐름 + 아침 점검 통합 (한 재고, 한 주)
     python run.py --scenario 한주 --compare             # 같은 한 주를 성향별로 나란히
@@ -34,6 +35,7 @@ from agent.trace import trace_of
 ROOT = Path(__file__).resolve().parent
 KST = ZoneInfo("Asia/Seoul")
 SCENARIOS = {"아침점검": ROOT.parent / "demo" / "morning_check" / "scenario_input.json",
+             "아침점검4일": ROOT / "scenario_morning_4days.json",
              "한주": ROOT / "scenario_week.json"}
 
 try:  # .env 가 있으면 키를 읽음 (prototype 폴더 또는 저장소 루트). 이미 설정된 환경 변수는 덮어쓰지 않음
@@ -157,7 +159,7 @@ def run_morning(spec: dict, a, model, profile: dict, tr: Tracing):
             print(f"   하루 사용량 {use['하루_평균']:.2f}장 — 작업 기록 {a.usage_log} ("
                   + ", ".join(f"{m} {r['기간_사용']}장/{r['기간_일수']}일" for m, r in use["기계"].items()) + ")")
         recs = morning.replay(spec, prof, model, ROOT / "output", decide, use, tr)
-        log = ROOT / "runs" / f"trace_아침점검_{name}.jsonl"
+        log = ROOT / "runs" / f"trace_{spec.get('짧은_이름') or '아침점검'}_{name}.jsonl"
         log.write_text("".join(json.dumps(r, ensure_ascii=False, default=str) + "\n" for r in recs), "utf-8")
         for r in recs:
             print(morning_line(r))
@@ -166,7 +168,8 @@ def run_morning(spec: dict, a, model, profile: dict, tr: Tracing):
         print(f"기록: {log.relative_to(ROOT)}")
         results[name] = recs
     if a.compare:
-        print("\n같은 3일, 성향만 다름 — " + spec["item"]["id"])
+        days = sum(e["type"] == "morning_check" for e in spec["demo_inputs"]["events"])
+        print(f"\n같은 {days}일, 성향만 다름 — " + spec["item"]["id"])
         names = list(results)
         print("점검 | " + " | ".join(names))
         for i, r0 in enumerate(results[names[0]]):
@@ -174,7 +177,9 @@ def run_morning(spec: dict, a, model, profile: dict, tr: Tracing):
             for n in names:
                 g = results[n][i]["관문"]
                 act = next((x for x in results[n][i]["행동"] if x["행동"] == "발주 요청 보냄"), None)
-                cells.append(f"{g['신호']} {g['단계']}" + (f" → {act['공급처']} {act['수량']}장 {act['금액']:,}원" if act else ""))
+                no = any(x["결정"] == "거절" for x in results[n][i]["승인"])
+                cells.append(f"{g['신호']} {g['단계']}" + (f" → {act['공급처']} {act['수량']}장 {act['금액']:,}원" if act
+                                                            else " → 거절" if no else ""))
             print(f"{r0['이벤트']['id']} | " + " | ".join(cells))
     return results
 
@@ -254,7 +259,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", help="예: anthropic:claude-haiku-5-5 (개발), anthropic:claude-sonnet-5-5 (최종 비교) (없으면 오프라인 대본 모델)")
     ap.add_argument("--profile", default="절약형", help="성향 이름(절약형, 안정형) 또는 파일 이름. 기본 절약형 (A 확정 ③)")
-    ap.add_argument("--scenario", default="scenario.json", help="파일 경로, 또는 '아침점검' (B의 3일 시연)")
+    ap.add_argument("--scenario", default="scenario.json", help="파일 경로, 또는 '아침점검'(B의 3일 시연), '아침점검4일'(+D4), '한주'")
     ap.add_argument("--compare", action="store_true", help="아침 점검을 성향별로 돌려 나란히 비교")
     ap.add_argument("--usage-log", help="아침 점검: 하루 사용량을 이 작업 기록(csv/xlsx)에서 계산 (없으면 시연 입력의 과거 사용량)")
     ap.add_argument("--machine", help="--usage-log 에서 이 기계만 (다른 공장 기계가 섞인 기록일 때)")
@@ -282,6 +287,7 @@ def main():
     profile = load_profile(a.profile)
     spath = SCENARIOS.get(a.scenario) or (ROOT / a.scenario)
     events = json.loads(spath.read_text("utf-8"))
+    events = morning.extend_spec(events, spath) if isinstance(events, dict) else events
     print(tr.note())
     if week.is_week_spec(events):
         run_week(events, a, model, profile, tr)

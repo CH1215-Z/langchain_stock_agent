@@ -104,7 +104,23 @@ def test_order_adjustment_mix():
     assert order_adjustment(6, 4, [15, 15], 3)["뺄_장"] == 6              # 평소 주문 합 30 > 평균 24: 넘는 6만
 
 
-TESTS = [test_saving_profile_matches_b_expected, test_safe_profile_matches_b_expected, test_safe_profile_orders_fast_on_d1_then_silent,
+def test_four_days_d4_realert_after_rejection():
+    """A 제안 D4: B의 3일 입력은 그대로, D3 거절 → 하루 뒤 싼 곳 마감이 지나 긴급 납품처로 다시 알림."""
+    path = ROOT / "scenario_morning_4days.json"
+    spec = morning.extend_spec(json.loads(path.read_text("utf-8")), path)
+    assert len(SPEC["demo_inputs"]["events"]) == 7                      # B의 파일은 그대로
+    decide = lambda check, req: check.get("승인", "승인") == "승인"
+    save = {r["이벤트"]["id"]: r for r in morning.replay(spec, SAVE, OfflineModel(), Path(tempfile.mkdtemp()), decide)}
+    assert [x["결정"] for x in save["D3"]["승인"]] == ["거절"] and [a["행동"] for a in save["D3"]["행동"]] == ["보류"]
+    d4 = save["D4"]
+    assert d4["관문"]["단계"] == "지금 주문" and d4["관문"]["현재고"] == 20 and d4["관문"]["깨움"]
+    assert [(a["공급처"], a["수량"], a["금액"]) for a in d4["행동"]] == [("긴급 납품처", 23, 1196000)]
+    safe = {r["이벤트"]["id"]: r for r in morning.replay(spec, SAFE, OfflineModel(), Path(tempfile.mkdtemp()), decide)}
+    assert not safe["D3"]["승인"]                                       # 안정형은 D3 침묵이라 거절할 것도 없음
+    assert [(a["공급처"], a["수량"], a["금액"]) for a in safe["D4"]["행동"]] == [("긴급 납품처", 14, 728000)]
+
+
+TESTS = [test_four_days_d4_realert_after_rejection, test_saving_profile_matches_b_expected, test_safe_profile_matches_b_expected, test_safe_profile_orders_fast_on_d1_then_silent,
          test_rejection_records_hold_and_does_not_order, test_should_wake_only_when_worse, test_outlook_stages,
          test_incoming_counts_only_before_stockout, test_order_adjustment_mix]
 

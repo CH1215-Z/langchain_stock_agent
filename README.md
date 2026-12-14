@@ -16,7 +16,7 @@ LangChain KR 「2026 LangChain Personal Agent Hackathon」 참가 작품 (Deep A
 | 시연 | 명령 (`prototype` 폴더에서) | 보여주는 것 |
 |---|---|---|
 | 주문 흐름 | `python run.py` | 주문 csv·xlsx 도착 → 원판 부족 판단 → 작업표 → 발주 승인/거절 → 입고 (E1~E7, 중복·해결은 침묵) |
-| 아침 점검 | `python run.py --scenario 아침점검 --compare` | 매일 아침 원판 소진 전망을 코드가 계산 → 알릴 때만 에이전트가 공급처별 발주안 → 승인 (3일, 절약형·안정형 비교) |
+| 아침 점검 | `python run.py --scenario 아침점검 --compare` | 매일 아침 원판 소진 전망을 코드가 계산 → 알릴 때만 에이전트가 공급처별 발주안 → 승인 (3일, 절약형·안정형 비교). `아침점검4일`은 D3 거절 → D4 다시 알림까지 |
 | 한 주 통합 | `python run.py --scenario 한주 --compare` | 같은 재고·같은 한 주에서 주문과 아침 점검이 함께 — 주문이 전망에 바로 반영되고, 더 나빠질 때만 다시 알림 |
 
 자세한 규칙·결과표·도구 설명은 [`prototype/README.md`](prototype/README.md).
