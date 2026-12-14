@@ -28,8 +28,15 @@ python run.py --scenario 아침점검 --usage-log 작업기록.csv [--machine �
 python tests/test_scenario.py                        # 시험 (대본 모델 시나리오 + 사용량 + 아침 점검 + 발주안 + 주문서 읽기)
 python tests/test_scenario.py --model anthropic:claude-haiku-5-5   # 진짜 LLM이 대본과 같은 결과인지 항목별 비교
 ```
-LangSmith에 남기려면 `LANGSMITH_TRACING=true`, `LANGSMITH_API_KEY`를 설정하세요. 따로 설정하지 않아도 `runs/trace_*.jsonl`에
-이벤트 → 관문 판정 → 도구 호출·결과 → 승인 결정 → 실제 행동/보류 사유가 한 줄씩 남습니다.
+**기록**: 실행마다 `runs/trace_*.jsonl`에 이벤트 → 관문 판정 → 도구 호출·결과 → 승인 결정 → 실제 행동/보류 사유가 한 줄씩 남습니다.
+
+**LangSmith**: `.env`(또는 환경 변수)에 `LANGSMITH_TRACING=true`, `LANGSMITH_API_KEY`를 두면
+- 진짜 LLM(`--model`) 실행 → 프로젝트 `LANGSMITH_PROJECT`(없으면 `langchain_stock_agent`)
+- 대본 모델 실행(시험) → 올리지 않음. 올리려면 `--langsmith` (프로젝트 `langchain_stock_agent-대본`)
+- 실행 이름 `이벤트 E3`·`아침 점검 D1`, 태그(진짜 LLM/대본 모델, 모델 이름, 성향, 관문 판정·단계), 메타데이터(모델, 성향, git 커밋)
+- 승인 전·후 두 실행은 `thread_id`(예: `E3-긴급 우선`)로 묶임. 화면과 jsonl의 `LangSmith.링크`에 실행 주소가 남음
+
+**Windows**: 출력에 🟢·— 같은 글자가 있어 기본 콘솔(CP949)에서 멈추던 문제를 고쳤습니다. 프로그램이 콘솔을 UTF-8로 바꿉니다(`python -X utf8` 없이도 됨).
 
 ## 사용량 계산 (① — `agent/usage.py`)
 Cutting Pro 작업 기록(csv/xlsx)으로 원판 종류별 하루 사용량을 계산합니다. `db/03_views.sql`의 `V_USAGE_RATE`와 같은 계산이고,

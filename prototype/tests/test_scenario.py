@@ -13,7 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def replay(*args):
-    p = subprocess.run([sys.executable, "run.py", *args], cwd=ROOT, capture_output=True, text=True)
+    p = subprocess.run([sys.executable, "run.py", *args], cwd=ROOT, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")   # run.py 는 UTF-8 로 출력 (Windows 기본 CP949 로 읽으면 깨짐)
     if p.returncode:
         raise RuntimeError(f"run.py {' '.join(args)} 실패:\n{p.stderr[-2000:]}")
     name = "원판절약" if "profile_원판절약.json" in args else "긴급우선"

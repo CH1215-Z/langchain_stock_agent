@@ -161,6 +161,8 @@ def summary(jobs: list[Job], profile: dict | None = None) -> str:
 
 
 if __name__ == "__main__":
+    from .console import setup_console
+    setup_console()
     if len(sys.argv) < 2:
         sys.exit("사용법: python -m agent.usage <작업 기록 csv/xlsx> [profile.json]")
     prof = json.loads(Path(sys.argv[2]).read_text("utf-8")) if len(sys.argv) > 2 else {}

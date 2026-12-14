@@ -21,9 +21,11 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 from pathlib import Path
 
+from langchain_core.tracers.context import collect_runs
 from langgraph.types import Command
 
 from agent import morning, shop, usage
+from agent.console import Tracing, setup_console
 from agent.build import Run, build, note_decision
 from agent.trace import trace_of
 
@@ -44,7 +46,7 @@ if not os.environ.get("ANTHROPIC_API_KEY") and os.environ.get("AGENT_API_KEY"):
     os.environ["ANTHROPIC_API_KEY"] = os.environ["AGENT_API_KEY"]
 
 
-def handle(event: dict, state: shop.State, profile: dict, model, ask: bool) -> dict:
+def handle(event: dict, state: shop.State, profile: dict, model, ask: bool, tr: Tracing) -> dict:
     margin = int(profile.get("재고_여유_장", 0))
     stock_path = ROOT / "data" / "stock.csv"
     g = shop.gate(event, state, ROOT / "samples", stock_path, margin)
@@ -62,33 +64,36 @@ def handle(event: dict, state: shop.State, profile: dict, model, ask: bool) -> d
     run = Run(ROOT, event, state, profile)
     agent = build(run, model)
     cfg = {"configurable": {"thread_id": f"{event['id']}-{profile['선호']}"}, "run_name": f"이벤트 {event['id']}",
-           "tags": ["glass-agent", g["판정"], profile["선호"]], "metadata": {"event": event, "gate": g["판정"]}}
-    msg = (f"[이벤트 {event['id']} {event['시각']}] 주문 파일 도착: {event['파일']} "
-           f"(관문 판정: {g['판정']}, 주문 {g['주문']}). 처리해 주세요.")
-    result = agent.invoke({"messages": [{"role": "user", "content": msg}]}, cfg)
-    rec["승인"] = []
-    pending = []
-    while result.get("__interrupt__"):
-        req = result["__interrupt__"][0].value
-        decisions = []
-        for a in req["action_requests"]:
-            if ask:
-                ans = input(f"\n승인 요청: {a['name']} {json.dumps(a['args'], ensure_ascii=False)}\n승인할까요? [y/N] ").strip().lower()
-                ok = ans in ("y", "yes", "ㅇ", "예")
-            else:
-                ok = event.get("승인", "승인") == "승인"
-            decisions.append({"type": "approve"} if ok else
-                             {"type": "reject", "message": "반장이 발주를 거절함. 다시 요청하지 말고 보류 사유를 기록할 것."})
-            rec["승인"].append({"요청": a["name"], "인자": a["args"], "결정": "승인" if ok else "거절"})
-            if not ok:
-                state.d["purchases"][f"{a['args']['thickness']:g}"] = {"상태": "거절", "수량": a["args"]["quantity"], "주문": run.oid,
-                                                                     "공급처": a["args"].get("supplier")}
-            pending.append((a["args"], ok, datetime.now(KST).strftime("%m/%d %H:%M")))
-        result = agent.invoke(Command(resume={"decisions": decisions}), cfg)
-        for args, ok, when in pending:          # 승인이면 요청서를 쓴 뒤에, 작업표에 처리 결과 1줄 (A 결정 '가')
-            rec.setdefault("작업표_기록", []).append(note_decision(run, args, ok, when))
-        pending.clear()
-
+           "tags": tr.tags(g["판정"], profile["선호"], profile.get("성향", "")),
+           "metadata": tr.metadata(event=event, gate=g["판정"], 성향=profile.get("성향", ""))}
+    with collect_runs() as runs:        # LangSmith 실행 id (승인 전·후로 두 번 부르면 두 건)
+        msg = (f"[이벤트 {event['id']} {event['시각']}] 주문 파일 도착: {event['파일']} "
+               f"(관문 판정: {g['판정']}, 주문 {g['주문']}). 처리해 주세요.")
+        result = agent.invoke({"messages": [{"role": "user", "content": msg}]}, cfg)
+        rec["승인"] = []
+        pending = []
+        while result.get("__interrupt__"):
+            req = result["__interrupt__"][0].value
+            decisions = []
+            for a in req["action_requests"]:
+                if ask:
+                    ans = input(f"\n승인 요청: {a['name']} {json.dumps(a['args'], ensure_ascii=False)}\n승인할까요? [y/N] ").strip().lower()
+                    ok = ans in ("y", "yes", "ㅇ", "예")
+                else:
+                    ok = event.get("승인", "승인") == "승인"
+                decisions.append({"type": "approve"} if ok else
+                                 {"type": "reject", "message": "반장이 발주를 거절함. 다시 요청하지 말고 보류 사유를 기록할 것."})
+                rec["승인"].append({"요청": a["name"], "인자": a["args"], "결정": "승인" if ok else "거절"})
+                if not ok:
+                    state.d["purchases"][f"{a['args']['thickness']:g}"] = {"상태": "거절", "수량": a["args"]["quantity"], "주문": run.oid,
+                                                                         "공급처": a["args"].get("supplier")}
+                pending.append((a["args"], ok, datetime.now(KST).strftime("%m/%d %H:%M")))
+            result = agent.invoke(Command(resume={"decisions": decisions}), cfg)
+            for args, ok, when in pending:          # 승인이면 요청서를 쓴 뒤에, 작업표에 처리 결과 1줄 (A 결정 '가')
+                rec.setdefault("작업표_기록", []).append(note_decision(run, args, ok, when))
+            pending.clear()
+    ids = [str(r.id) for r in runs.traced_runs if r.name == cfg["run_name"]]   # 이벤트 단위 실행만 (승인 전·후 각 1건)
+    rec["LangSmith"] = {"프로젝트": tr.project if tr.on else None, "실행": ids, "링크": tr.links(ids)}
     rec["도구"] = trace_of(result["messages"])
     rec["행동"] = run.actions
     rec["최종"] = result["messages"][-1].text   # 생각(thinking) 블록 빼고 글만
@@ -125,7 +130,7 @@ def morning_line(r: dict) -> str:
             f"싼 곳 마감까지 {g['싼_곳_마감까지_일']}일 | 승인 {appr} | 행동 {acts}\n     → {r['최종']}")
 
 
-def run_morning(spec: dict, a, model, profile: dict):
+def run_morning(spec: dict, a, model, profile: dict, tr: Tracing):
     """B의 3일 아침 점검 시연 재생 (--compare 면 성향별로)."""
     def decide(check, req):
         if a.ask:
@@ -149,11 +154,13 @@ def run_morning(spec: dict, a, model, profile: dict):
                 raise SystemExit(f"{a.usage_log} 에 {it['id']} 사용 기록이 없습니다.")
             print(f"   하루 사용량 {use['하루_평균']:.2f}장 — 작업 기록 {a.usage_log} ("
                   + ", ".join(f"{m} {r['기간_사용']}장/{r['기간_일수']}일" for m, r in use["기계"].items()) + ")")
-        recs = morning.replay(spec, prof, model, ROOT / "output", decide, use)
+        recs = morning.replay(spec, prof, model, ROOT / "output", decide, use, tr)
         log = ROOT / "runs" / f"trace_아침점검_{name}.jsonl"
         log.write_text("".join(json.dumps(r, ensure_ascii=False, default=str) + "\n" for r in recs), "utf-8")
         for r in recs:
             print(morning_line(r))
+            for link in (r.get("LangSmith") or {}).get("링크", [])[:1]:
+                print(f"     LangSmith: {link}")
         print(f"기록: {log.relative_to(ROOT)}")
         results[name] = recs
     if a.compare:
@@ -181,7 +188,10 @@ def main():
     ap.add_argument("--only", help="이 이벤트 id 까지만 (예: E3)")
     ap.add_argument("--ask", action="store_true", help="승인을 터미널에서 묻기")
     ap.add_argument("--keep", action="store_true", help="이전 상태를 지우지 않고 이어서")
+    ap.add_argument("--langsmith", action="store_true", help="대본 모델 실행도 LangSmith 에 올림 (프로젝트 '<이름>-대본')")
     a = ap.parse_args()
+    setup_console()
+    tr = Tracing(a.model, force=a.langsmith)
 
     if not a.keep:   # 깨끗한 상태에서 재생
         for p in (ROOT / "data" / "state.json", ROOT / "output"):
@@ -199,23 +209,28 @@ def main():
     profile = load_profile(a.profile)
     spath = SCENARIOS.get(a.scenario) or (ROOT / a.scenario)
     events = json.loads(spath.read_text("utf-8"))
+    print(tr.note())
     if morning.is_morning_spec(events):
-        run_morning(events, a, model, profile)
+        run_morning(events, a, model, profile, tr)
+        tr.flush()
         return
     state = shop.State(ROOT / "data" / "state.json")
     (ROOT / "runs").mkdir(exist_ok=True)
     log = ROOT / "runs" / f"trace_{profile['선호'].replace(' ', '')}.jsonl"
     with open(log, "w", encoding="utf-8") as f:
         for ev in events:
-            rec = handle(ev, state, profile, model, a.ask)
+            rec = handle(ev, state, profile, model, a.ask, tr)
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
             acts = ", ".join(x["행동"] for x in rec.get("행동", [])) or "-"
             appr = ", ".join(x["결정"] for x in rec.get("승인", [])) or "-"
             print(f"{ev['id']} {ev['시각']} {ev['설명']:<26} | {rec['관문']['판정']:<12} | 승인 {appr:<4} | 행동 {acts}\n"
                   f"     → {rec['최종']}")
+            for link in (rec.get("LangSmith") or {}).get("링크", [])[:1]:
+                print(f"     LangSmith: {link}")
             if a.only and ev["id"] == a.only:
                 break
     print(f"\n기록: {log.relative_to(ROOT)}   작업표·발주서: output/")
+    tr.flush()
 
 
 if __name__ == "__main__":

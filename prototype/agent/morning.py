@@ -11,6 +11,7 @@ from pathlib import Path
 
 from deepagents import create_deep_agent
 from langchain_core.tools import tool
+from langchain_core.tracers.context import collect_runs
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command
 
@@ -110,7 +111,7 @@ def make_tools(m: Morning, check: dict, now: datetime, actions: list):
     return [check_outlook, plan_purchase, request_purchase, record_hold]
 
 
-def run_check(m: Morning, check: dict, now: datetime, model, decide) -> dict:
+def run_check(m: Morning, check: dict, now: datetime, model, decide, tr=None) -> dict:
     """아침 점검 한 번: 관문 → (깨우면) 에이전트 → 승인 → 기록."""
     for pid, p in m.pos.items():                     # 비서가 낸 발주는 도착 시각이 지나면 입고
         if p["출처"] == "비서 발주" and p["도착"] <= now:
@@ -134,21 +135,24 @@ def run_check(m: Morning, check: dict, now: datetime, model, decide) -> dict:
                               interrupt_on={"request_purchase": {"allowed_decisions": ["approve", "reject"]}},
                               checkpointer=MemorySaver(), name="glass-morning-check")
     cfg = {"configurable": {"thread_id": f"{check['id']}-{m.profile.get('성향', '')}"}, "run_name": f"아침 점검 {check['id']}",
-           "tags": ["glass-agent", "아침 점검", v["단계"], m.profile.get("성향", "")],
-           "metadata": {"check": check, "gate": why}}
+           "tags": (tr.tags if tr else lambda *x: ["glass-agent", *x])("아침 점검", v["단계"], m.profile.get("성향", "")),
+           "metadata": (tr.metadata if tr else dict)(check=check, gate=why, 성향=m.profile.get("성향", ""))}
     msg = (f"[아침 점검 {check['id']} {now:%m/%d %H:%M}] 원판 {m.size} 재고 전망이 '{v['단계']}' 단계입니다 "
            f"(관문: {why}). 확인하고 필요하면 발주를 요청해 주세요.")
-    result = agent.invoke({"messages": [{"role": "user", "content": msg}]}, cfg)
-    decision = None
-    while result.get("__interrupt__"):
-        decisions = []
-        for a in result["__interrupt__"][0].value["action_requests"]:
-            ok = decide(check, a)
-            decision = "승인" if ok else "거절"
-            rec["승인"].append({"요청": a["name"], "인자": a["args"], "결정": decision})
-            decisions.append({"type": "approve"} if ok else
-                             {"type": "reject", "message": "반장이 발주를 거절함. 다시 요청하지 말고 보류 사유를 기록할 것."})
-        result = agent.invoke(Command(resume={"decisions": decisions}), cfg)
+    with collect_runs() as runs:
+        result = agent.invoke({"messages": [{"role": "user", "content": msg}]}, cfg)
+        decision = None
+        while result.get("__interrupt__"):
+            decisions = []
+            for a in result["__interrupt__"][0].value["action_requests"]:
+                ok = decide(check, a)
+                decision = "승인" if ok else "거절"
+                rec["승인"].append({"요청": a["name"], "인자": a["args"], "결정": decision})
+                decisions.append({"type": "approve"} if ok else
+                                 {"type": "reject", "message": "반장이 발주를 거절함. 다시 요청하지 말고 보류 사유를 기록할 것."})
+            result = agent.invoke(Command(resume={"decisions": decisions}), cfg)
+    ids = [str(r.id) for r in runs.traced_runs if r.name == cfg["run_name"]]   # 이벤트 단위 실행만 (승인 전·후 각 1건)
+    rec["LangSmith"] = {"프로젝트": tr.project if tr and tr.on else None, "실행": ids, "링크": tr.links(ids) if tr else []}
     m.memory = {"단계": v["단계"], "결정": decision}
     rec["도구"] = trace_of(result["messages"])
     rec["행동"] = actions
@@ -156,7 +160,7 @@ def run_check(m: Morning, check: dict, now: datetime, model, decide) -> dict:
     return rec
 
 
-def replay(spec: dict, profile: dict, model, out: Path, decide, usage: dict | None = None) -> list[dict]:
+def replay(spec: dict, profile: dict, model, out: Path, decide, usage: dict | None = None, tr=None) -> list[dict]:
     """시연 이벤트를 시간 순서대로 재생. decide(check, action_request) -> 승인 여부.
     usage = usage.rate_for(...) 결과를 주면 시연 입력의 과거 사용량 대신 그 하루 사용량을 쓴다."""
     m = Morning(spec, profile, out, usage)
@@ -173,7 +177,7 @@ def replay(spec: dict, profile: dict, model, out: Path, decide, usage: dict | No
             m.pos.setdefault(ev["purchase_id"], {"수량": float(ev["quantity_sheets"]), "도착": now, "받음": False, "출처": "기존 발주"})
             m.receive(ev["purchase_id"])
         elif kind == "morning_check":
-            recs.append(run_check(m, ev, now, model, decide))
+            recs.append(run_check(m, ev, now, model, decide, tr))
         else:
             raise ValueError(f"모르는 이벤트 종류: {kind}")
     return recs
