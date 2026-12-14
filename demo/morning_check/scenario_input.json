@@ -20,13 +20,13 @@
       {"id": "express", "name": "긴급 납품처", "lead_days": 1, "unit_price_krw": 52000}
     ],
     "events": [
-      {"id": "D1", "at": "2026-12-14T09:00:00+09:00", "type": "morning_check"},
-      {"at": "2026-12-14T17:00:00+09:00", "type": "stock_consumed", "quantity_sheets": 6},
-      {"at": "2026-12-14T17:05:00+09:00", "type": "existing_purchase_approved", "purchase_id": "PO-DEMO-01", "quantity_sheets": 4, "expected_at": "2026-12-16T08:30:00+09:00"},
-      {"id": "D2", "at": "2026-12-15T09:00:00+09:00", "type": "morning_check"},
-      {"at": "2026-12-15T17:00:00+09:00", "type": "stock_consumed", "quantity_sheets": 6},
-      {"at": "2026-12-16T08:30:00+09:00", "type": "purchase_received", "purchase_id": "PO-DEMO-01", "quantity_sheets": 4},
-      {"id": "D3", "at": "2026-12-16T09:00:00+09:00", "type": "morning_check"}
+      {"id": "D1", "at": "2026-12-10T09:00:00+09:00", "type": "morning_check"},
+      {"at": "2026-12-10T17:00:00+09:00", "type": "stock_consumed", "quantity_sheets": 6},
+      {"at": "2026-12-10T17:05:00+09:00", "type": "existing_purchase_approved", "purchase_id": "PO-DEMO-01", "quantity_sheets": 4, "expected_at": "2026-12-12T08:30:00+09:00"},
+      {"id": "D2", "at": "2026-12-11T09:00:00+09:00", "type": "morning_check"},
+      {"at": "2026-12-11T17:00:00+09:00", "type": "stock_consumed", "quantity_sheets": 6},
+      {"at": "2026-12-12T08:30:00+09:00", "type": "purchase_received", "purchase_id": "PO-DEMO-01", "quantity_sheets": 4},
+      {"id": "D3", "at": "2026-12-12T09:00:00+09:00", "type": "morning_check"}
     ]
   },
   "draft_check_parameters": {
