@@ -62,7 +62,19 @@ def test_settings_defaults():
     assert settings({})["공급처_선호"] == "싼 곳" and settings({"여유_일": 2})["여유_일"] == 2
 
 
-TESTS = [test_outlook_plan_lists_every_supplier, test_recommendation_by_stage_and_profile, test_pack_rounding,
+def test_reason_text_from_code():
+    """이유·금액 글자는 코드가 만든다 (LLM 이 지어내지 않게). docs/11 의 Haiku 흠 3개."""
+    safe = {"여유_일": 2, "보충_일": 5, "발주_묶음_장": 1, "공급처_선호": "빠른 곳"}
+    rows = {r["공급처"]: r for r in pl.for_outlook(DAILY, 36, 36 / DAILY, [CHEAP, FAST], safe, "곧 주문")["후보"]}
+    assert "빠른 곳 우선" in rows["일반 납품처"]["안_고른_이유"] and "안_고른_이유" not in rows["긴급 납품처"]
+    save = {"여유_일": 1, "보충_일": 5, "발주_묶음_장": 1, "공급처_선호": "싼 곳"}
+    rows = {r["공급처"]: r for r in pl.for_outlook(DAILY, 30, 30 / DAILY, [CHEAP, FAST], save, "곧 주문")["후보"]}
+    assert rows["일반 납품처"]["금액_표시"] == "1,150,000원" and "더 비쌈" in rows["긴급 납품처"]["안_고른_이유"]
+    rows = {r["공급처"]: r for r in pl.for_outlook(DAILY, 10, 10 / DAILY, [CHEAP, FAST], save, "지금 주문")["후보"]}
+    assert rows["일반 납품처"]["안_고른_이유"].startswith("발주 마감이 지남")
+
+
+TESTS = [test_reason_text_from_code, test_outlook_plan_lists_every_supplier, test_recommendation_by_stage_and_profile, test_pack_rounding,
          test_shortage_plan_and_suppliers_file, test_settings_defaults]
 
 if __name__ == "__main__":

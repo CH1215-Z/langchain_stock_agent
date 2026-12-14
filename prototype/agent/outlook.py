@@ -99,7 +99,7 @@ def outlook(on_hand: float, daily: float, suppliers: list[Supplier], profile: di
         "가용": round(available, 2), "소진까지_일": round(days_left, 2),
         "공급처": [{"이름": s.name, "납기_일": s.lead_days, "단가": s.unit_price,
                     "마감까지_일": round(deadlines[s.id], 2), "마감_지남": deadlines[s.id] < 0} for s in suppliers],
-        "추천": None if plan is None else {k: plan["추천"][k] for k in ("공급처", "공급처_id", "수량", "금액", "근거")}
+        "추천": None if plan is None else {k: plan["추천"][k] for k in ("공급처", "공급처_id", "수량", "금액", "금액_표시", "근거")}
                 | {"이유": plan["추천_이유"]},
         "발주안": None if plan is None else plan["후보"],
         "설정": {k: p[k] for k in ("여유_일", "알림_마감_일", "공급처_선호", "보충_일", "발주_묶음_장", "큰_주문_기준_일")},

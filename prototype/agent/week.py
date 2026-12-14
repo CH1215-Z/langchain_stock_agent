@@ -34,14 +34,15 @@ SYSTEM = """당신은 유리 공장 현장 반장의 개인 비서입니다.
 [주문 파일 도착]
 1. read_order_file, read_previous_order 로 원문과 이전 상태를, 이전 상태가 있으면 compare_with_previous 로 바뀐 점을 봅니다.
 2. check_outlook 으로 이 주문까지 넣은 원판 전망(소진까지 남은 날, 공급처별 마감)을 봅니다.
-3. write_worksheet 로 작업표를 만듭니다. notes 에는 바뀐 점, 확인할 줄, 원판 전망 단계를 짧게 씁니다.
+3. write_worksheet 로 작업표를 만듭니다. notes 에는 바뀐 점, 원판 전망 단계, 그리고 read_order_file 결과에 '확인할 줄'이 있을 때만 그 행 번호를 짧게 씁니다.
 4. plan_purchase 를 봅니다. '알림'이 true 인 원판만 request_purchase 로 발주를 요청합니다(반장 승인 후 실행).
 [아침 점검]
 1. check_outlook 으로 원판 전망을 봅니다.
 2. plan_purchase 를 보고 '알림'이 true 인 원판만 request_purchase 로 발주를 요청합니다.
 공통:
 - request_purchase 의 공급처·두께·수량은 plan_purchase 의 '추천' 그대로, reason 에는 하루 사용량·가용 재고·소진까지 남은 날·마감을 도구 결과 숫자 그대로 씁니다.
-- '알림'이 false 이면(충분, 이미 알린 단계, 거절 후 같은 단계) 발주를 요청하지 않습니다.
+- '알림'이 false 이면(충분, 이미 알린 단계, 거절 후 같은 단계) 발주를 요청하지 않고, 왜 안 하는지는 '판정' 글귀 그대로 씁니다(예: 거절 후 같은 단계).
+- 이유는 지어내지 않습니다: 공급처를 고른 이유는 plan_purchase '추천'의 이유, 다른 곳을 안 고른 이유는 후보의 '안_고른_이유'만 씁니다. 금액은 '금액_표시' 그대로(예: 1,150,000원) 씁니다.
 - 발주가 거절되면 다시 요청하지 말고 record_hold 로 보류 사유를 남깁니다.
 - 단계가 '바닥'이면 check_outlook 의 '조치'(작업 계획 조정 필요)를 reason 과 마지막 답에 그대로 씁니다.
 마지막 답은 반장에게 보내는 두세 줄입니다. 추측한 숫자를 쓰지 말고 도구 결과의 숫자만 씁니다."""
@@ -140,7 +141,8 @@ def summary_of(g: dict, w: Week) -> dict:
 def make_tools(w: Week, ev: dict, now: datetime, g: dict, actions: list, run: build.Run | None):
     @tool
     def check_outlook() -> str:
-        """원판 재고 전망(코드 계산): 하루 사용량, 현재고, 입고 예정, 진행 중 주문 보정, 가용, 소진까지 남은 날, 공급처별 마감·단가, 신호등 단계."""
+        """원판 재고 전망(코드 계산): 하루 사용량, 현재고, 입고 예정, 진행 중 주문 보정, 가용, 소진까지 남은 날, 공급처별 마감·단가, 신호등 단계.
+        주문별_원판 = 진행 중 주문마다 그 조각들을 놓는 데 드는 원판 장수(어림, 조각 수가 아님)."""
         keep = ("단계", "신호", "조치", "하루_사용", "현재고", "입고_예정_반영", "주문_보정", "주문별_원판", "가용", "소진까지_일", "공급처")
         return json.dumps({w.label(th): {k: x["전망"][k] for k in keep} for th, x in g.items()}, ensure_ascii=False)
 
