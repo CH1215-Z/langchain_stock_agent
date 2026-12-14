@@ -3,6 +3,7 @@
 > 작업을 시작할 때 `AGENTS.md`와 이 파일을 읽고, 시작하면 "작업 중" 표에 한 줄 추가(바로 push), 끝나면 그 줄을 지우고 맨 위 "기록"에 한 줄 + 아래 칸들을 고친다. (사람·모든 AI 공통)
 
 ## 기록 (최신이 위)
+- 2026-12-14 C/Claude Code: **Windows 출력 + LangSmith 정리**. 콘솔을 UTF-8로 바꿔 CP949 콘솔에서 멈추던 문제 해결(`python -X utf8` 없이 됨). LangSmith: 진짜 LLM 실행만 `langchain_stock_agent` 프로젝트, 대본 모델은 `--langsmith`일 때만 `langchain_stock_agent-대본`. 태그·메타데이터(모델, 성향, git 커밋), 화면·jsonl에 실행 링크. 12/14 오후까지 `default` 프로젝트에 쌓인 실행(대본·Haiku 섞임)은 예전 것
 - 2026-12-14 C/Claude Code: **④ 주문서 xlsx 읽기 완료**. 주문서 변환기 출력을 csv·xlsx 둘 다 읽고(활성 시트부터 칸 이름 있는 시트), 건너뛰거나 바꾼 줄을 행 번호와 함께 작업표 "확인할 줄"·도구 결과에 남김. 읽을 수 없는 파일은 관문이 "읽기 실패"로 남김. 원판 수 어림 두 개(prototype `sheets_needed`, demo `sheet_plan`)를 하나로 합침 — 방향 몇 가지 중 최소(16조각 4→3장, 브레인상가 demo 방식 20→11장), 기존 시나리오 숫자는 그대로. 가상 xlsx 예제 + 이벤트 E7 추가, Haiku 17/17 같음
 - 2026-12-14 C/Claude Code: **③ 발주안 완료** (`prototype/agent/plan.py`). 코드가 공급처별 후보(수량·도착·금액·마감)와 추천·이유를 만들고 에이전트는 `plan_purchase`로 보고 그대로 요청. 주문 흐름 발주에도 공급처(안정형 E3 긴급 납품처 4장 332,000원, 절약형 일반 납품처 3장 222,000원), 더 필요 = 부족 − 승인된 발주. **A 결정 '가' 반영**: 승인·거절 직후 코드가 작업표에 1줄. 아침 점검 사용량을 작업 기록에서 바로 계산(`--usage-log`, 실제 기록 3353×2134 = 6.11장/일 확인). Haiku 15/15 같음, 아침 점검도 같음
 - 2026-12-14 C/Claude Code: **② 재고 전망 관문 + 아침 점검 완료** (`prototype/agent/outlook.py`, `morning.py`). B의 3일 시연을 `python run.py --scenario 아침점검 --compare`로 재생 — 절약형은 `expected_results.csv`와 모두 일치(D3 일반 납품처 29장 1,334,000원), 안정형은 D1 긴급 납품처 15장 780,000원 후 침묵. 거절하면 같은 단계는 침묵, 더 나빠지면 다시 알림. 대본 모델·Haiku 같은 결과. 잠정값(발주 단위·바닥·주문 보정·입고 시점)은 A 확인 대기
@@ -28,7 +29,6 @@
 ## 작업 중 (시작할 때 한 줄 추가 → 바로 push, 끝나면 지우기 — `AGENTS.md` 2장)
 | 누구 (사람 / AI) | 무엇 | 건드리는 파일·폴더 | 브랜치 | 시작 |
 |---|---|---|---|---|
-| C / Claude Code (클라우드) | Windows 출력(UTF-8) + LangSmith 정리(프로젝트·태그·링크) | `prototype/run.py`, `prototype/agent/console.py`(새), `prototype/agent/morning.py`, `prototype/agent/usage.py`, `prototype/tests/`, `prototype/README.md`, `.env.example` | `c/console` | 12/14 16:20 |
 
 ## 지금 상태
 - B 시연 리허설: [시제품 리허설 MP4](demo/시제품_시연_리허설.mp4)에 E2 중복 침묵, E3 수정 작업표·발주 승인, E4 거절 보류, 입고 후 해결을 담음. 오프라인 대본 모델로 실행한 결과를 자막과 함께 편집한 무음 영상.
@@ -64,7 +64,7 @@
 
 ## 다음 할 일
 - B 영상: 아침 점검 연결·검증 후 새 주문 없이 발주 마감을 감지하는 장면을 최종 영상에 추가.
-1. B: 사용자 PC에서 `python run.py`, `python tests/test_scenario.py` 재현. 영상 후보는 E3 수정 주문 → 승인 → 발주 요청서와 E2 중복 주문 침묵.
+1. B: 사용자 PC(Windows)에서 `python run.py`, `python run.py --scenario 아침점검 --compare`, `python tests/test_scenario.py` 재현 — 이제 `-X utf8` 없이 돼야 함. 그림 글자(🟢)가 깨지거나 멈추면 알려 주기. 영상 후보는 E3 수정 주문 → 승인 → 발주 요청서와 E2 중복 주문 침묵.
 2. A: 업종·규칙표 확정. 시연 초안의 실제 사용량 + 가상 재고·입고 구성과 알림에 적용할 공급처 납기 기준을 확인.
 3. (C) 다음 후보: 재질별 재고(R9 결정 후), 잔재 기준(R8 결정 후) 반영, 최종 Sonnet 비교, 제출용 README·영상 정리 지원. A 확인 6개가 오면 잠정값만 profile에서 바꿈
 - B 영상용: `python run.py --scenario 아침점검 --compare` 출력(성향별 나란히 표)과 `prototype/output/발주요청_D3_*.md`
