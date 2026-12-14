@@ -51,6 +51,20 @@ if not os.environ.get("ANTHROPIC_API_KEY") and os.environ.get("AGENT_API_KEY"):
     os.environ["ANTHROPIC_API_KEY"] = os.environ["AGENT_API_KEY"]
 
 
+# 짧은 모델 이름. 기본 모델은 .env 의 AGENT_MODEL (setup_keys.py 가 써 줌), 없으면 대본
+MODELS = {"haiku": "anthropic:claude-haiku-5-5", "sonnet": "anthropic:claude-sonnet-5-5"}
+OFFLINE = {"대본", "offline", "none", ""}
+
+
+def pick_model(arg: str | None) -> tuple[str | None, str]:
+    """--model 값(없으면 AGENT_MODEL)을 (진짜 모델 이름 또는 None=대본, 어디서 정했는지) 로."""
+    raw, src = (arg, "--model") if arg is not None else (os.environ.get("AGENT_MODEL", ""), ".env 의 AGENT_MODEL")
+    name = raw.strip()
+    if name.lower() in OFFLINE:
+        return None, src if name else "기본값"
+    return MODELS.get(name.lower(), name), src
+
+
 def handle(event: dict, state: shop.State, profile: dict, model, ask: bool, tr: Tracing) -> dict:
     margin = int(profile.get("재고_여유_장", 0))
     stock_path = ROOT / "data" / "stock.csv"
@@ -257,7 +271,8 @@ def run_week(spec: dict, a, model, profile: dict, tr):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", help="예: anthropic:claude-haiku-5-5 (개발), anthropic:claude-sonnet-5-5 (최종 비교) (없으면 오프라인 대본 모델)")
+    ap.add_argument("--model", help="haiku (개발), sonnet (최종 비교만), 대본 (오프라인), 또는 전체 이름 anthropic:claude-haiku-5-5. "
+                                    "없으면 .env 의 AGENT_MODEL (python setup_keys.py 로 정함), 그것도 없으면 대본")
     ap.add_argument("--profile", default="절약형", help="성향 이름(절약형, 안정형) 또는 파일 이름. 기본 절약형 (A 확정 ③)")
     ap.add_argument("--scenario", default="scenario.json", help="파일 경로, 또는 '아침점검'(B의 3일 시연), '아침점검4일'(+D4), '한주'")
     ap.add_argument("--compare", action="store_true", help="아침 점검을 성향별로 돌려 나란히 비교")
@@ -269,6 +284,10 @@ def main():
     ap.add_argument("--langsmith", action="store_true", help="대본 모델 실행도 LangSmith 에 올림 (프로젝트 '<이름>-대본')")
     a = ap.parse_args()
     setup_console()
+    a.model, src = pick_model(a.model)
+    if a.model and not os.environ.get("ANTHROPIC_API_KEY"):
+        sys.exit(f"모델 {a.model} ({src}) 을 쓰려면 Claude 키가 필요합니다. 먼저 python setup_keys.py 를 실행하세요. "
+                 "(키 없이 돌리려면 --model 대본)")
     tr = Tracing(a.model, force=a.langsmith)
 
     if not a.keep:   # 깨끗한 상태에서 재생
@@ -279,10 +298,11 @@ def main():
     if a.model:
         from langchain.chat_models import init_chat_model
         model = init_chat_model(a.model)
+        print(f"(모델: {a.model} — {src} 에서 정함)")
     else:
         from agent.offline_model import OfflineModel
         model = OfflineModel()
-        print("(오프라인 대본 모델로 실행 — 진짜 LLM은 --model)")
+        print(f"(오프라인 대본 모델로 실행 — {src} 기준. 진짜 LLM은 --model haiku, 또는 python setup_keys.py 로 기본 모델 정하기)")
 
     profile = load_profile(a.profile)
     spath = SCENARIOS.get(a.scenario) or (ROOT / a.scenario)

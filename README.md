@@ -64,10 +64,12 @@ python -m agent.forecast ../db/02_data.sql              # 사용량 예측 오�
 ```
 
 ### 진짜 LLM으로
-1. 저장소 루트의 `.env.example` 을 `.env` 로 복사하고 `ANTHROPIC_API_KEY` 를 채웁니다 (`.env` 는 git에 안 올라감).
-2. `python run.py --model anthropic:claude-haiku-5-5` (다른 시연도 `--scenario ...` 뒤에 붙이면 됨). 개발 중에는 Haiku만 씁니다.
-3. 대본 모델과 같은 결과인지 비교: `python tests/test_scenario.py --model anthropic:claude-haiku-5-5`
-- LangSmith: `.env` 에 `LANGSMITH_API_KEY` 를 넣으면 진짜 LLM 실행이 `langchain_stock_agent` 프로젝트에 올라가고 화면에 링크가 나옵니다. 키를 비워 두면 기록 없이 그대로 실행됩니다.
+1. **처음 한 번** `python setup_keys.py` — 묻는 대로 Claude 키, LangSmith 키(선택)를 붙여넣고 기본 모델(1 대본 / 2 Haiku / 3 Sonnet)을 고릅니다. 키는 화면에 안 보이게 입력받고, 저장소 맨 위 `.env` 에 저장한 뒤 키가 되는지까지 확인해 줍니다 (`.env` 는 git에 안 올라감).
+2. 그다음부터는 `python run.py` 만 — 고른 모델로 돕니다. 한 번만 다른 모델로: `--model haiku` / `--model sonnet` / `--model 대본`. 개발 중에는 Haiku만, Sonnet은 최종 비교 때만.
+3. 대본 모델과 같은 결과인지 비교: `python tests/test_scenario.py --model haiku`
+- 기본 모델만 바꾸기: `python setup_keys.py --model 대본` · 키가 되는지만 보기: `python setup_keys.py --check`
+- 시험(`tests/`)은 기본 모델을 뭘로 정했든 항상 대본 모델로 돕니다 (크레딧 안 씀).
+- LangSmith: `LANGSMITH_API_KEY` 를 넣으면 진짜 LLM 실행이 `langchain_stock_agent` 프로젝트에 올라가고 화면에 링크가 나옵니다. 키를 비워 두면 기록 없이 그대로 실행됩니다.
 
 ## 지켜야 할 것
 - API 키(`.env`)와 **고객사 원본 주문서**는 절대 커밋하지 않기.

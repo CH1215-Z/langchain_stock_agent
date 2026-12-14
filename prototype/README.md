@@ -25,7 +25,8 @@ Python 3.11 이상. 가상 환경 만드는 법(Windows·macOS)은 저장소 루
 ```
 pip install -r requirements.txt
 python run.py                                        # 키 없이: 대본 모델로 흐름 재생
-python run.py --model anthropic:claude-haiku-5-5     # 진짜 LLM (저장소 루트 .env 의 ANTHROPIC_API_KEY, 클라우드는 AGENT_API_KEY)
+python setup_keys.py                                 # 처음 한 번: 키·기본 모델을 묻고 저장소 루트 .env 에 저장, 키 확인
+python run.py --model haiku                          # 진짜 LLM (haiku / sonnet / 대본 또는 전체 이름). 없으면 .env 의 AGENT_MODEL, 그것도 없으면 대본
 python run.py --profile 안정형                        # 성향을 바꿔 다시 (기본 절약형, 파일 이름도 됨)
 python run.py --ask                                  # 발주 승인을 터미널에서 직접
 python run.py --scenario 아침점검 --profile 절약형    # B의 3일 아침 점검 시연 (성향 이름 또는 파일 이름)
@@ -35,7 +36,7 @@ python run.py --scenario 아침점검 --usage-log 작업기록.csv [--machine �
 python run.py --scenario 한주 --profile 절약형       # 주문 흐름 + 아침 점검 통합 (한 재고, 한 주)
 python run.py --scenario 한주 --compare             # 같은 한 주를 절약형·안정형으로 나란히
 python tests/test_scenario.py                        # 시험 (대본 모델 시나리오 + 사용량 + 아침 점검 + 발주안 + 주문서 읽기 + 한 주 통합 + 예측 오차)
-python tests/test_scenario.py --model anthropic:claude-haiku-5-5   # 진짜 LLM이 대본과 같은 결과인지 항목별 비교
+python tests/test_scenario.py --model haiku   # 진짜 LLM이 대본과 같은 결과인지 항목별 비교
 ```
 **기록**: 실행마다 `runs/trace_*.jsonl`에 이벤트 → 관문 판정 → 도구 호출·결과 → 승인 결정 → 실제 행동/보류 사유가 한 줄씩 남습니다.
 

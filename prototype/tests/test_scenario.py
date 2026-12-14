@@ -13,6 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def replay(*args):
+    if "--model" not in args:   # .env 에 기본 모델(AGENT_MODEL)을 정해 둬도 시험은 항상 대본 모델로 (크레딧 안 씀)
+        args = ("--model", "대본", *args)
     p = subprocess.run([sys.executable, "run.py", *args], cwd=ROOT, capture_output=True, text=True,
                        encoding="utf-8", errors="replace")   # run.py 는 UTF-8 로 출력 (Windows 기본 CP949 로 읽으면 깨짐)
     if p.returncode:
