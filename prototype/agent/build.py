@@ -45,6 +45,11 @@ class Run:
         self.actions: list[dict] = []     # 기록용: 실제로 실행된 바깥 행동 / 보류
 
 
+def shown(run: Run, p: Path) -> str:
+    """사람에게 보여 줄 파일 경로 (prototype 폴더 기준)."""
+    return str(p.relative_to(run.root)) if p.is_relative_to(run.root) else str(p)
+
+
 def purchase_plan(run: Run) -> dict:
     """두께별 발주안. 더 필요 = 부족 − 이미 승인된 같은 두께 발주(아직 입고 전) 수량."""
     rows = run.state.active_rows((run.oid, run.rows))
@@ -159,7 +164,7 @@ def make_tools(run: Run):
             w.writerow(["수량", "폭", "높이", "두께", "고객", "주문", "재질", "비고", "랙", "조각번호"])
             for r in rows:
                 w.writerow([r.qty, f"{r.w:g}", f"{r.h:g}", f"{r.t:g}" if r.t else "", r.customer, r.order, r.material, r.note, r.rack, r.piece])
-        return f"작업표 저장: output/{p.name}, Cutting Pro 가져오기용: output/{c.name}"
+        return f"작업표 저장: {shown(run, p)}, Cutting Pro 가져오기용: {shown(run, c)}"
 
     @tool
     def plan_purchase() -> str:

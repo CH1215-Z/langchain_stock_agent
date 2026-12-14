@@ -7,6 +7,8 @@
     python run.py --scenario 아침점검 --profile 절약형   # B의 3일 아침 점검 시연 (demo/morning_check)
     python run.py --scenario 아침점검 --compare          # 같은 3일을 성향별로 돌려 나란히 비교
     python run.py --scenario 아침점검 --usage-log 작업기록.csv   # 하루 사용량을 작업 기록(①)에서 계산
+    python run.py --scenario 한주 --profile 절약형      # 주문 흐름 + 아침 점검 통합 (한 재고, 한 주)
+    python run.py --scenario 한주 --compare             # 같은 한 주를 성향별로 나란히
 
 LANGSMITH_TRACING=true, LANGSMITH_API_KEY 를 두면 LangSmith 에도 같은 실행이 남는다.
 """
@@ -24,14 +26,15 @@ from pathlib import Path
 from langchain_core.tracers.context import collect_runs
 from langgraph.types import Command
 
-from agent import morning, shop, usage
+from agent import morning, shop, usage, week
 from agent.console import Tracing, setup_console
 from agent.build import Run, build, note_decision
 from agent.trace import trace_of
 
 ROOT = Path(__file__).resolve().parent
 KST = ZoneInfo("Asia/Seoul")
-SCENARIOS = {"아침점검": ROOT.parent / "demo" / "morning_check" / "scenario_input.json"}
+SCENARIOS = {"아침점검": ROOT.parent / "demo" / "morning_check" / "scenario_input.json",
+             "한주": ROOT / "scenario_week.json"}
 
 try:  # .env 가 있으면 키를 읽음 (prototype 폴더 또는 저장소 루트). 이미 설정된 환경 변수는 덮어쓰지 않음
     from dotenv import load_dotenv
@@ -177,6 +180,78 @@ def run_morning(spec: dict, a, model, profile: dict, tr: Tracing):
     return results
 
 
+def week_line(r: dict) -> str:
+    ev = r["이벤트"]
+    head = f"{ev['id']:<4} {ev['시각'][5:16].replace('T', ' ')} {ev['종류']:<5} {ev.get('설명', ''):<22}"
+    gate = " ".join(f"{g['신호']} {g['단계']} 소진 {g['소진까지_일']}일" + (" → 알림" if g["알림"] else "")
+                    for g in r.get("관문", {}).values())
+    appr = ", ".join(x["결정"] for x in r.get("승인", []))
+    acts = ", ".join(x["행동"] for x in r.get("행동", []))
+    extra = " | ".join(x for x in (gate, appr and f"승인 {appr}", acts and f"행동 {acts}") if x)
+    lines = [head + (f" | {extra}" if extra else "")]
+    if r.get("입고"):
+        lines.append("     입고: " + ", ".join(r["입고"]))
+    lines.append(f"     → {r['최종']}")
+    return "\n".join(lines)
+
+
+def run_week(spec: dict, a, model, profile: dict, tr):
+    """주문 흐름 + 아침 점검 통합 재생 (--compare 면 성향별로)."""
+    def decide(ev, req):
+        if a.ask:
+            ans = input(f"\n승인 요청: {req['name']} {json.dumps(req['args'], ensure_ascii=False)}\n승인할까요? [y/N] ")
+            return ans.strip().lower() in ("y", "yes", "ㅇ", "예")
+        return ev.get("승인", "승인") == "승인"
+
+    targets = [load_profile(str(f.name)) for f in profiles().values()] if a.compare else [profile]
+    (ROOT / "runs").mkdir(exist_ok=True)
+    results = {}
+    for prof in targets:
+        name = prof.get("성향", prof["선호"]).replace(" ", "")
+        print(f"\n👷 반장 성향: {name} — 재고 여유 {prof.get('여유_일', 1)}일, 공급처 {prof.get('공급처_선호', '싼 곳')} 우선, "
+              f"작업표 {prof['선호']}")
+        use = None
+        if a.usage_log:
+            jobs = usage.read_job_log(Path(a.usage_log))
+            use = {}
+            for s in spec["원판"]:
+                r = usage.rate_for(jobs, prof, s["두께"], s["폭"], s["높이"], a.machine)
+                if r:
+                    use[float(s["두께"])] = r["하루_평균"]
+                    print(f"   {s['두께']:g}T {s['폭']:g}x{s['높이']:g} 하루 {r['하루_평균']:.2f}장 — 작업 기록 {a.usage_log}")
+        out = ROOT / "output" / name if a.compare else ROOT / "output"
+        recs = week.replay(spec, prof, model, ROOT, out, decide, use, tr)
+        log = ROOT / "runs" / f"trace_한주_{name}.jsonl"
+        log.write_text("".join(json.dumps(r, ensure_ascii=False, default=str) + "\n" for r in recs), "utf-8")
+        for r in recs:
+            print(week_line(r))
+            for link in (r.get("LangSmith") or {}).get("링크", [])[:1]:
+                print(f"     LangSmith: {link}")
+        print(f"기록: {log.relative_to(ROOT)}   작업표·발주서: {out.relative_to(ROOT)}/")
+        results[name] = recs
+    if a.compare:
+        names = list(results)
+        print("\n같은 한 주, 성향만 다름 (알림·발주가 있었던 이벤트)")
+        print("이벤트 | " + " | ".join(names))
+        for i, r0 in enumerate(results[names[0]]):
+            cells, any_ = [], False
+            for n in names:
+                r = results[n][i]
+                g = next(iter(r.get("관문", {}).values()), None)
+                act = next((x for x in r.get("행동", []) if x["행동"] == "발주 요청 보냄"), None)
+                dec = ", ".join(x["결정"] for x in r.get("승인", []))
+                any_ |= bool(r.get("승인"))
+                cell = f"{g['신호']} {g['단계']}" if g else "-"
+                if act:
+                    cell += f" → {act['공급처']} {act['수량']}장 {act['금액']:,}원"
+                elif dec:
+                    cell += f" → {dec}"
+                cells.append(cell)
+            if any_:
+                print(f"{r0['이벤트']['id']} {r0['이벤트'].get('설명', '')} | " + " | ".join(cells))
+    return results
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", help="예: anthropic:claude-haiku-5-5 (개발), anthropic:claude-sonnet-5-5 (최종 비교) (없으면 오프라인 대본 모델)")
@@ -210,6 +285,10 @@ def main():
     spath = SCENARIOS.get(a.scenario) or (ROOT / a.scenario)
     events = json.loads(spath.read_text("utf-8"))
     print(tr.note())
+    if week.is_week_spec(events):
+        run_week(events, a, model, profile, tr)
+        tr.flush()
+        return
     if morning.is_morning_spec(events):
         run_morning(events, a, model, profile, tr)
         tr.flush()

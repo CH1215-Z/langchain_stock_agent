@@ -131,4 +131,7 @@ if __name__ == "__main__":
     import test_order                                                                   # ④ 주문서 읽기
     for t in test_order.TESTS:
         t()
+    import test_week                                                                    # 주문 흐름 + 아침 점검 통합
+    for t in test_week.TESTS:
+        t()
     print("ok")

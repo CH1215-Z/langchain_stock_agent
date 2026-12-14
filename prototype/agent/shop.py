@@ -223,8 +223,8 @@ class State:
     def active_rows(self, replace: tuple[str, list[Row]] | None = None) -> list[Row]:
         """진행 중인 주문 전체의 줄(지금 들어온 주문이 있으면 그걸로 바꿔서)."""
         out = []
-        for oid in self.d["orders"]:
-            if replace and oid == replace[0]:
+        for oid, o in self.d["orders"].items():
+            if (replace and oid == replace[0]) or o.get("완료"):     # 작업 완료한 주문은 뺌 (한 주 재생)
                 continue
             out += self.order_rows(oid)
         if replace:

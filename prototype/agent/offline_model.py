@@ -37,6 +37,8 @@ class OfflineModel(BaseChatModel):
         def say(text):
             return ChatResult(generations=[ChatGeneration(message=AIMessage(content=text))])
 
+        if str(messages[last_h].content).startswith("[한 주"):
+            return self._week(messages, last_h, done, names, res, call, say)
         if str(messages[last_h].content).startswith("[아침 점검"):
             return self._morning(messages, last_h, done, names, res, call, say)
 
@@ -116,3 +118,55 @@ class OfflineModel(BaseChatModel):
         if rec:
             return say(head + f" {rec['공급처']} {rec['수량']}장(약 {rec['금액']:,}원) 발주를 보냈습니다 — {rec['이유']}.")
         return say(head)
+
+    def _week(self, messages, last_h, done, names, res, call, say):
+        """한 주(통합): 주문이면 읽기·비교 → 전망 → 작업표, 그다음 발주안의 '알림'인 원판만 추천대로 요청 → 거절이면 보류."""
+        is_order = "주문 파일 도착" in str(messages[last_h].content)
+        steps = (["read_order_file", "read_previous_order", "compare_with_previous"] if is_order else []) + ["check_outlook"]
+        for step in steps:
+            if step not in names:
+                return call(step)
+        view = json.loads(res["check_outlook"])
+        if is_order and "write_worksheet" not in names:
+            notes = []
+            ch = [c for c in json.loads(res["compare_with_previous"]) if c["변경"] != "신규"]
+            if ch:
+                notes.append(f"바뀐 줄 {len(ch)}개(★ 표시).")
+            bad = re.findall(r"^- (\d+)행:", res["read_order_file"], re.M)
+            if bad:
+                notes.append(f"주문 파일 {', '.join(bad)}행 확인 필요.")
+            for name, v in view.items():
+                notes.append(f"{name} {v['신호']} {v['단계']}: 가용 {v['가용']}장(주문 보정 {v['주문_보정']['뺄_장']:g}장 포함), "
+                             f"소진까지 {v['소진까지_일']}일.")
+            return call("write_worksheet", notes=" ".join(notes))
+        if "plan_purchase" not in names:
+            return call("plan_purchase")
+        plan = json.loads(res["plan_purchase"])
+        rejected = [m for m in done if m.name == "request_purchase" and m.status == "error"]
+        asked = {json.dumps(tc["args"].get("thickness")) for m in messages[last_h:] if isinstance(m, AIMessage)
+                 for tc in m.tool_calls if tc["name"] == "request_purchase"}
+        if rejected and "record_hold" not in names:
+            return call("record_hold", reason="발주 거절됨 — 같은 단계면 다시 묻지 않고, 더 나빠지면 다시 알림")
+        if not rejected:
+            for name, p in plan.items():
+                r = p["추천"]
+                if p["알림"] and r and json.dumps(p["두께"]) not in asked:
+                    v = view[name]
+                    cheap = min(v["공급처"], key=lambda s: (s["단가"], s["납기_일"]))
+                    reason = (f"{name} 하루 {v['하루_사용']}장, 가용 {v['가용']}장(진행 중 주문 보정 {v['주문_보정']['뺄_장']:g}장), "
+                              f"소진까지 {v['소진까지_일']}일, {cheap['이름']} 마감까지 {cheap['마감까지_일']}일 ({p['단계']}) — {r['이유']}")
+                    return call("request_purchase", supplier=r["공급처"], thickness=p["두께"], quantity=r["수량"], reason=reason)
+        parts = []
+        if is_order:
+            parts.append("작업표를 만들었습니다(output 폴더).")
+        for name, p in plan.items():
+            v = view[name]
+            line = f"{v['신호']} {name} 소진까지 {v['소진까지_일']}일({p['단계']})"
+            if p["알림"] and p["추천"]:
+                r = p["추천"]
+                line += (f" — 발주 거절되어 보류했습니다" if rejected else
+                         f" — {r['공급처']} {r['수량']}장(약 {r['금액']:,}원) 발주를 보냈습니다, {r['이유']}")
+            else:
+                line += f" — 발주 없음({p['판정']})"
+            parts.append(line + ".")
+        return say(" ".join(parts))
