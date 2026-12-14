@@ -12,21 +12,62 @@ LangChain KR 「2026 LangChain Personal Agent Hackathon」 참가 작품 (Deep A
 3. [`docs/02_방향.md`](docs/02_방향.md) — 무엇을 만들고 무엇을 안 만드는지
 4. [`docs/03_역할_일정.md`](docs/03_역할_일정.md) — 누가 언제 무엇을
 
+## 무엇을 하나 (시연 3가지, 모두 키 없이 재생됨)
+| 시연 | 명령 (`prototype` 폴더에서) | 보여주는 것 |
+|---|---|---|
+| 주문 흐름 | `python run.py` | 주문 csv·xlsx 도착 → 원판 부족 판단 → 작업표 → 발주 승인/거절 → 입고 (E1~E7, 중복·해결은 침묵) |
+| 아침 점검 | `python run.py --scenario 아침점검 --compare` | 매일 아침 원판 소진 전망을 코드가 계산 → 알릴 때만 에이전트가 공급처별 발주안 → 승인 (3일, 절약형·안정형 비교) |
+| 한 주 통합 | `python run.py --scenario 한주 --compare` | 같은 재고·같은 한 주에서 주문과 아침 점검이 함께 — 주문이 전망에 바로 반영되고, 더 나빠질 때만 다시 알림 |
+
+자세한 규칙·결과표·도구 설명은 [`prototype/README.md`](prototype/README.md).
+
 ## 폴더
 | 폴더 | 내용 |
 |---|---|
-| `prototype/` | 동작하는 시제품 (주문 도착 → 원판 부족 판단 → 작업표 → 승인 후 발주). 대본 모델로 키 없이 실행 가능 |
-| `db/` | 재고 비서 DB 설계 (Oracle DDL, 실제 작업 기록 데이터, 소진 예측 뷰). 제출용은 SQLite로 옮길 예정 |
-| `docs/` | 대회 요약, 방향, 역할·일정, Claude 작업 분담, 모델·비용 |
+| `prototype/` | 제출할 Deep Agents 비서 (위 시연 3가지, 사용량 계산, 예측 오차, 시험). 대본 모델로 키 없이 실행 |
+| `demo/` | B의 데이터 데모(Cutting Pro 작업 기록·주문서로 사용량·예상 재고)와 아침 점검 시연 자료(`demo/morning_check/`) |
+| `db/` | 재고 비서 DB 설계 (Oracle DDL, 실제 작업 기록 데이터, 소진 예측 뷰) |
+| `docs/` | 대회 요약, 방향, 역할·일정, 규칙표, 기획(A) 답변, 사용량 예측 오차 |
 
 ## 바로 실행 (키 없이)
+**Python 3.11 이상** 필요 (deepagents·langchain 이 3.11부터). Windows는 python.org 설치 파일로 깔 때 "Add python.exe to PATH"를 켜 두세요.
+
+Windows (PowerShell)
 ```
 cd prototype
+python -m venv .venv
+.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-python run.py                    # 대본 모델로 시나리오 6개 재생
-python tests/test_scenario.py    # "ok" 가 나오면 통과
+python run.py
+python tests/test_scenario.py
 ```
-진짜 LLM: 루트의 `.env.example` 을 `.env` 로 복사해 키를 넣고 `python run.py --model anthropic:claude-haiku-5-5`.
+macOS·Linux
+```
+cd prototype
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python run.py
+python tests/test_scenario.py
+```
+- 마지막 줄 `ok` 가 나오면 모든 시험 통과입니다 (몇 초).
+- 결과는 `prototype/output/`(작업표·발주서), 기록은 `prototype/runs/*.jsonl`. 둘 다 git에 올라가지 않습니다.
+- PowerShell이 `Activate.ps1` 실행을 막으면 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` 를 한 번 실행하거나, 가상 환경 없이 `pip install -r requirements.txt` 로 바로 설치해도 됩니다.
+- `python -X utf8` 은 필요 없습니다 (프로그램이 콘솔을 UTF-8로 바꿈).
+
+그 밖의 명령
+```
+python run.py --profile 절약형                          # 성향을 바꿔 주문 흐름 다시 (안정형이 기본)
+python run.py --ask                                     # 발주 승인을 터미널에서 직접
+python -m agent.usage samples/작업기록_예시.csv          # 작업 기록 → 원판별 하루 사용량
+python -m agent.forecast ../db/02_data.sql              # 사용량 예측 오차 (실제 기록으로 되짚기)
+```
+
+### 진짜 LLM으로
+1. 저장소 루트의 `.env.example` 을 `.env` 로 복사하고 `ANTHROPIC_API_KEY` 를 채웁니다 (`.env` 는 git에 안 올라감).
+2. `python run.py --model anthropic:claude-haiku-5-5` (다른 시연도 `--scenario ...` 뒤에 붙이면 됨). 개발 중에는 Haiku만 씁니다.
+3. 대본 모델과 같은 결과인지 비교: `python tests/test_scenario.py --model anthropic:claude-haiku-5-5`
+- LangSmith: `.env` 에 `LANGSMITH_API_KEY` 를 넣으면 진짜 LLM 실행이 `langchain_stock_agent` 프로젝트에 올라가고 화면에 링크가 나옵니다. 키를 비워 두면 기록 없이 그대로 실행됩니다.
 
 ## 지켜야 할 것
 - API 키(`.env`)와 **고객사 원본 주문서**는 절대 커밋하지 않기.

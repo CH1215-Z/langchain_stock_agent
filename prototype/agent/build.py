@@ -140,7 +140,7 @@ def make_tools(run: Run):
         for i, r in enumerate(rows, 1):
             d = changes.get(r.key())
             mark = "" if not d or d["변경"] == "신규" else ("★ 추가" if d["변경"] == "추가" else f"★ 수량 {d['이전']}→{d['지금']}")
-            lines.append(f"| {i} | {r.qty} | {r.w:g} | {r.h:g} | {f"{r.t:g}" if r.t else '?'} | {r.material} | {r.note} | {r.rack} | {mark} |")
+            lines.append(f"| {i} | {r.qty} | {r.w:g} | {r.h:g} | {format(r.t, 'g') if r.t else '?'} | {r.material} | {r.note} | {r.rack} | {mark} |")
         gone = [d for d in changes.values() if d["변경"] == "삭제"]
         for d in gone:
             r = d["줄"]

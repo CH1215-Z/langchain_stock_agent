@@ -16,6 +16,7 @@
 - 선호: `긴급 우선` 또는 `원판 절약` (작업표 순서), `재고_여유_장` (발주 기준)
 
 ## 실행
+Python 3.11 이상. 가상 환경 만드는 법(Windows·macOS)은 저장소 루트 `README.md` "바로 실행".
 ```
 pip install -r requirements.txt
 python run.py                                        # 키 없이: 대본 모델로 흐름 재생
@@ -39,6 +40,7 @@ python tests/test_scenario.py --model anthropic:claude-haiku-5-5   # 진짜 LLM�
 - 승인 전·후 두 실행은 `thread_id`(예: `E3-긴급 우선`)로 묶임. 화면과 jsonl의 `LangSmith.링크`에 실행 주소가 남음
 
 **Windows**: 출력에 🟢·— 같은 글자가 있어 기본 콘솔(CP949)에서 멈추던 문제를 고쳤습니다. 프로그램이 콘솔을 UTF-8로 바꿉니다(`python -X utf8` 없이도 됨).
+한국 시간 자료가 Windows에는 없어 `tzdata` 패키지를 requirements에 넣었습니다(없으면 `run.py`가 시작하자마자 `ZoneInfoNotFoundError`).
 
 ## 사용량 계산 (① — `agent/usage.py`)
 Cutting Pro 작업 기록(csv/xlsx)으로 원판 종류별 하루 사용량을 계산합니다. `db/03_views.sql`의 `V_USAGE_RATE`와 같은 계산이고,
