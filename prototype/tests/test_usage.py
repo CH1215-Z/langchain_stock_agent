@@ -8,7 +8,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from agent.usage import CALENDAR, Job, read_job_log, summary, usage_from_profile, usage_rate  # noqa: E402
+from dataclasses import replace  # noqa: E402
+
+from agent.usage import (CALENDAR, Job, load_aliases, read_job_log, same_machine, summary,  # noqa: E402
+                         usage_from_profile, usage_rate)
 
 SAMPLE = ROOT / "samples" / "작업기록_예시.csv"
 DB_DATA = ROOT.parent / "db" / "02_data.sql"
@@ -70,6 +73,19 @@ def test_reads_xlsx_cp949_and_reports_bad_rows():
         assert "simulation" in str(e) and "thickness" in str(e)
 
 
+def test_same_machine_after_reinstall():
+    assert same_machine("가", {"가": "나", "나": "다"}) == "다"                         # 두 번 바뀌어도 지금 번호로
+    assert same_machine("가", {"가": "나", "나": "가"}) in ("가", "나")                 # 표가 잘못 돌아도 멈춤
+    log = ("start,machine,simulation,glass_x,glass_y,thickness\n"
+           "2026-12-01,옛번호,0,2440,3660,5\n2026-12-02,새번호,0,2440,3660,5\n")
+    jobs = read_job_log(write(log), aliases={"옛번호": "새번호"})
+    assert {j.machine for j in jobs} == {"새번호"}
+    assert usage_rate(jobs)[("새번호", SHEET5)]["기간_사용"] == 2
+    assert {j.machine for j in read_job_log(write(log), aliases={})} == {"옛번호", "새번호"}   # 표 없으면 따로
+    assert load_aliases()["cuttingpro-722c82a2"] == "cuttingpro-987eecaf"             # data/machines.json
+    assert "cuttingpro-3cdfd62a" not in load_aliases()                                # 다른 공장은 안 합침
+
+
 def test_matches_db_view():
     """db/02_data.sql 의 실제 작업 기록으로 V_USAGE_RATE(db/tools/check.py -v) 와 같은 숫자가 나오는지."""
     if not DB_DATA.exists():                                                         # 공개 전에 뺄 수도 있는 파일
@@ -87,10 +103,18 @@ def test_matches_db_view():
     for h, (used, avg) in expect.items():
         got = r[("cuttingpro-987eecaf", (5.0, 3353.0, float(h)))]
         assert (got["기간_사용"], got["기간_일수"], round(got["하루_평균"], 2)) == (used, 9, avg), (h, got)
+    # 재설치로 번호가 바뀐 같은 기계를 합치면: 전체 251장/17일, 최근 14일 숫자는 그대로 (옛 번호는 11/23까지)
+    aliases = load_aliases()
+    merged = [replace(j, machine=same_machine(j.machine, aliases)) for j in jobs]
+    m = "cuttingpro-987eecaf"
+    real = [j for j in merged if j.real and j.machine == m]
+    assert (len(real), len({j.day for j in real})) == (251, 17)
+    assert usage_rate(merged, m) == r
 
 
 TESTS = [test_sample_excludes_simulation_and_test_mode, test_profile_settings_change_result,
-         test_window_is_last_n_days_including_last_day, test_reads_xlsx_cp949_and_reports_bad_rows, test_matches_db_view]
+         test_window_is_last_n_days_including_last_day, test_reads_xlsx_cp949_and_reports_bad_rows, test_same_machine_after_reinstall,
+         test_matches_db_view]
 
 if __name__ == "__main__":
     for t in TESTS:

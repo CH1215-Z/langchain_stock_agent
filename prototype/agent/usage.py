@@ -7,13 +7,16 @@
 - 하루 평균 = 기간 안 사용 장수 ÷ 기간 안 기계가 돈 날 수 (기준 "기계가 돈 날")
                                   ÷ N             (기준 "달력일")
 
+- 재설치로 번호만 바뀐 기계는 data/machines.json 의 "같은_기계" 표로 하나로 합친다
+
 기간(N), 기준, 잔재 기준은 판단 규칙(R1, R8)이라 기획(A)이 정한다 → profile 의 값으로만 바꾼다.
 기본값은 지금 db 뷰와 같은 동작(14일, 기계가 돈 날, 잔재 안 뺌).
 
-    python -m agent.usage samples/작업기록_예시.csv           # 표로 보기
+    python -m agent.usage samples/작업기록_예시.csv           # 표로 보기 (data/machines.json 이 있으면 기계 번호 합침)
 """
 from __future__ import annotations
 
+import json
 import sys
 from collections import Counter
 from dataclasses import dataclass
@@ -25,6 +28,8 @@ from .io import flag, measure, read_table, to_day
 LOG_COLUMNS = ("start", "simulation", "glass_x", "glass_y", "thickness")
 WORK_DAY, CALENDAR = "기계가 돈 날", "달력일"
 DEFAULTS = {"사용량_기간_일": 14, "사용량_기준": WORK_DAY, "잔재_짧은변_mm": 0}
+
+MACHINES = Path(__file__).resolve().parents[1] / "data" / "machines.json"
 
 Sheet = tuple[float, float, float]   # (두께, 폭, 높이) — 작업 기록의 thickness, glass_x, glass_y 그대로
 
@@ -43,16 +48,33 @@ class Job:
         return not (self.simulation or self.test_mode)
 
 
-def read_job_log(path: Path, machine: str = "") -> list[Job]:
-    """Cutting Pro 작업 기록(csv/xlsx). 필수 칸: start, simulation, glass_x, glass_y, thickness.
-    test_mode, machine 칸은 있으면 쓴다 (없으면 시험 모드 아님, 기계 이름은 인자 또는 파일 이름)."""
+def load_aliases(path: Path = MACHINES) -> dict[str, str]:
+    """옛 기계 번호 → 지금 번호 (data/machines.json 의 "같은_기계"). 파일이 없으면 빈 표."""
     path = Path(path)
+    return json.loads(path.read_text("utf-8")).get("같은_기계", {}) if path.exists() else {}
+
+
+def same_machine(machine: str, aliases: dict[str, str]) -> str:
+    """번호가 여러 번 바뀌었어도(가→나→다) 지금 번호까지 따라간다."""
+    seen = set()
+    while machine in aliases and machine not in seen:
+        seen.add(machine)
+        machine = aliases[machine]
+    return machine
+
+
+def read_job_log(path: Path, machine: str = "", aliases: dict[str, str] | None = None) -> list[Job]:
+    """Cutting Pro 작업 기록(csv/xlsx). 필수 칸: start, simulation, glass_x, glass_y, thickness.
+    test_mode, machine 칸은 있으면 쓴다 (없으면 시험 모드 아님, 기계 이름은 인자 또는 파일 이름).
+    aliases(옛 번호 → 지금 번호)를 주면 같은 기계로 합친다. None 이면 data/machines.json 을 읽는다."""
+    path = Path(path)
+    aliases = load_aliases() if aliases is None else aliases
     jobs, errors = [], []
     for n, r in enumerate(read_table(path, LOG_COLUMNS), start=2):   # 2 = 칸 이름 다음 줄
         try:
             jobs.append(Job(
                 day=to_day(r["start"]),
-                machine=str(r.get("machine") or machine or path.stem),
+                machine=same_machine(str(r.get("machine") or machine or path.stem), aliases),
                 sheet=(measure(r["thickness"]), measure(r["glass_x"]), measure(r["glass_y"])),
                 simulation=flag(r["simulation"]),
                 test_mode=flag(r.get("test_mode")),
@@ -126,6 +148,5 @@ def summary(jobs: list[Job], profile: dict | None = None) -> str:
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit("사용법: python -m agent.usage <작업 기록 csv/xlsx> [profile.json]")
-    import json
     prof = json.loads(Path(sys.argv[2]).read_text("utf-8")) if len(sys.argv) > 2 else {}
     print(summary(read_job_log(Path(sys.argv[1])), prof))

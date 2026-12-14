@@ -37,6 +37,7 @@ python -m agent.usage samples/작업기록_예시.csv profile.json     # profile
 ```
 - 필수 칸: `start, simulation, glass_x, glass_y, thickness` (있으면 `test_mode`, `machine`도 씀)
 - 시뮬레이션·시험 모드 줄은 뺌
+- 재설치로 번호만 바뀐 같은 기계는 `data/machines.json`의 `같은_기계` 표(옛 번호 → 지금 번호)로 합침. 다른 공장 기계는 넣지 않음
 - 설정(`profile.json`, 기획(A)이 정할 값 R1·R8 — `docs/06_규칙표_구성안.md`):
   `사용량_기간_일`(14), `사용량_기준`(`기계가 돈 날` 또는 `달력일`), `잔재_짧은변_mm`(0 = 잔재도 셈). 괄호는 지금 기본값 = db 뷰와 같은 동작.
 
