@@ -17,7 +17,7 @@ def replay(*args):
                        encoding="utf-8", errors="replace")   # run.py 는 UTF-8 로 출력 (Windows 기본 CP949 로 읽으면 깨짐)
     if p.returncode:
         raise RuntimeError(f"run.py {' '.join(args)} 실패:\n{p.stderr[-2000:]}")
-    name = "원판절약" if "profile_원판절약.json" in args else "긴급우선"
+    name = "긴급우선" if "안정형" in args else "원판절약"   # 기본 성향은 절약형 (A 확정 ③)
     return {r["이벤트"]["id"]: r for r in map(json.loads, (ROOT / "runs" / f"trace_{name}.jsonl").read_text("utf-8").splitlines())}
 
 
@@ -27,6 +27,10 @@ def out(name):
 
 def csv_lines(name):
     return out(name).read_text("utf-8-sig").splitlines()
+
+
+SAFE = ("--profile", "안정형")                    # 주문 흐름 전체 시나리오는 안정형으로 확인
+SAVING = ("--profile", "절약형", "--only", "E3")   # 성향을 바꾸면 E3 발주가 달라짐
 
 
 # (이벤트, 기대, 확인) — 대본 모델이 내는 결과. 진짜 LLM도 같아야 한다.
@@ -88,19 +92,19 @@ def check(checks, t):
 
 
 def test_scenario():
-    for ev, want, ok in check(SCENARIO, replay()):
+    for ev, want, ok in check(SCENARIO, replay(*SAFE)):
         assert ok, f"{ev}: {want}"
 
 
 def test_profile_changes_behaviour():
-    for ev, want, ok in check(PROFILE, replay("--profile", "profile_원판절약.json", "--only", "E3")):
+    for ev, want, ok in check(PROFILE, replay(*SAVING)):
         assert ok, f"{ev}: {want}"
 
 
 def compare(model):
     """진짜 LLM으로 두 번 돌리고, 대본 모델과 같은 결과인지 항목별로 보여준다."""
     rows = []
-    for checks, args in ((SCENARIO, ()), (PROFILE, ("--profile", "profile_원판절약.json", "--only", "E3"))):
+    for checks, args in ((SCENARIO, SAFE), (PROFILE, SAVING)):
         try:
             rows += check(checks, replay("--model", model, *args))
         except RuntimeError as e:
@@ -110,7 +114,7 @@ def compare(model):
     for ev, want, ok in rows:
         print(f"  {'같음' if ok else ('실패' if '[실행 실패]' in want else '다름')}  {ev}  {want}")
     n = sum(ok for *_, ok in rows)
-    print(f"\n{n}/{len(rows)} 같음   자세한 도구 호출: runs/trace_*.jsonl (마지막 실행 = 원판절약 E3까지)")
+    print(f"\n{n}/{len(rows)} 같음   자세한 도구 호출: runs/trace_*.jsonl (마지막 실행 = 절약형 E3까지)")
     return n == len(rows)
 
 

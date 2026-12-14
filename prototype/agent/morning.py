@@ -28,7 +28,7 @@ SYSTEM = """당신은 유리 공장 현장 반장의 개인 비서입니다.
 2. plan_purchase 로 발주안(공급처별 수량·도착·금액, 추천과 이유)을 봅니다.
 3. request_purchase 로 발주를 요청합니다(반장 승인 후 실행). 공급처와 수량은 plan_purchase 의 '추천' 그대로 씁니다.
    reason 에는 하루 사용량, 가용 재고, 소진까지 남은 날, 마감까지 남은 날을 도구 결과의 숫자 그대로 씁니다.
-   단계가 '바닥'이면 발주로는 생산 중단을 막을 수 없다는 점도 reason 에 씁니다.
+   단계가 '바닥'이면 check_outlook 의 '조치'(작업 계획 조정 필요)를 reason 과 마지막 답에 그대로 씁니다.
 4. 발주가 거절되면 다시 요청하지 말고 record_hold 로 보류 사유를 남깁니다.
 마지막 답은 반장에게 보내는 두세 줄 알림입니다. 두 공급처의 마감까지 남은 날과 단가, 추천 이유를 함께 적습니다.
 추측한 숫자를 쓰지 말고 도구 결과의 숫자만 씁니다."""
@@ -92,7 +92,7 @@ def make_tools(m: Morning, check: dict, now: datetime, actions: list):
         if s is None:
             return f"모르는 공급처: {supplier}. check_outlook 의 공급처 이름을 쓰세요."
         pid = f"PO-{check['id']}"
-        arrive = now + timedelta(days=s.lead_days) - timedelta(minutes=1)   # 납기 n일 = n일 뒤 아침 점검 전 도착 (잠정)
+        arrive = now + timedelta(days=s.lead_days) - timedelta(minutes=1)   # 납기 n일 = n일 뒤 아침 점검 전 도착 (A 확정 ⑥)
         m.pos[pid] = {"수량": float(quantity), "도착": arrive, "받음": False, "출처": "비서 발주"}
         m.out.mkdir(exist_ok=True)
         p = m.out / f"발주요청_{check['id']}_{m.item['id']}.md"

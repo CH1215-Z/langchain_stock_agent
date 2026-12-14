@@ -2,7 +2,7 @@
 
     python run.py                          # 오프라인 대본 모델(키 없이 흐름 확인)
     python run.py --model anthropic:claude-haiku-5-5    # 진짜 LLM (.env 의 ANTHROPIC_API_KEY, 클라우드는 AGENT_API_KEY)
-    python run.py --profile profile_원판절약.json        # 선호를 바꿔 다시
+    python run.py --profile 안정형        # 성향을 바꿔 다시 (기본 절약형, 파일 이름도 됨)
     python run.py --ask                    # 승인을 터미널에서 직접 (scenario 의 '승인' 대신)
     python run.py --scenario 아침점검 --profile 절약형   # B의 3일 아침 점검 시연 (demo/morning_check)
     python run.py --scenario 아침점검 --compare          # 같은 3일을 성향별로 돌려 나란히 비교
@@ -28,7 +28,7 @@ from langgraph.types import Command
 
 from agent import morning, shop, usage, week
 from agent.console import Tracing, setup_console, tracing_scope
-from agent.build import Run, build, note_decision
+from agent.build import Run, build, card, note_decision
 from agent.trace import trace_of
 
 ROOT = Path(__file__).resolve().parent
@@ -146,8 +146,7 @@ def run_morning(spec: dict, a, model, profile: dict, tr: Tracing):
     results = {}
     for prof in targets:
         name = prof.get("성향", prof["선호"]).replace(" ", "")
-        print(f"\n👷 반장 성향: {name} — 재고 여유 {prof.get('여유_일', 1)}일, 공급처 {prof.get('공급처_선호', '싼 곳')} 우선, "
-              f"작업표 {prof['선호']}")
+        print("\n" + card(prof))
         use = None
         if a.usage_log:
             it = spec["item"]
@@ -208,8 +207,7 @@ def run_week(spec: dict, a, model, profile: dict, tr):
     results = {}
     for prof in targets:
         name = prof.get("성향", prof["선호"]).replace(" ", "")
-        print(f"\n👷 반장 성향: {name} — 재고 여유 {prof.get('여유_일', 1)}일, 공급처 {prof.get('공급처_선호', '싼 곳')} 우선, "
-              f"작업표 {prof['선호']}")
+        print("\n" + card(prof))
         use = None
         if a.usage_log:
             jobs = usage.read_job_log(Path(a.usage_log))
@@ -255,7 +253,7 @@ def run_week(spec: dict, a, model, profile: dict, tr):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", help="예: anthropic:claude-haiku-5-5 (개발), anthropic:claude-sonnet-5-5 (최종 비교) (없으면 오프라인 대본 모델)")
-    ap.add_argument("--profile", default="profile.json", help="파일 이름 또는 성향 이름 (절약형, 안정형)")
+    ap.add_argument("--profile", default="절약형", help="성향 이름(절약형, 안정형) 또는 파일 이름. 기본 절약형 (A 확정 ③)")
     ap.add_argument("--scenario", default="scenario.json", help="파일 경로, 또는 '아침점검' (B의 3일 시연)")
     ap.add_argument("--compare", action="store_true", help="아침 점검을 성향별로 돌려 나란히 비교")
     ap.add_argument("--usage-log", help="아침 점검: 하루 사용량을 이 작업 기록(csv/xlsx)에서 계산 (없으면 시연 입력의 과거 사용량)")
@@ -293,6 +291,7 @@ def main():
         run_morning(events, a, model, profile, tr)
         tr.flush()
         return
+    print(card(profile))
     state = shop.State(ROOT / "data" / "state.json")
     (ROOT / "runs").mkdir(exist_ok=True)
     log = ROOT / "runs" / f"trace_{profile['선호'].replace(' ', '')}.jsonl"

@@ -107,7 +107,7 @@ class OfflineModel(BaseChatModel):
             reason = (f"{v['원판']} 하루 {v['하루_사용']}장 사용, 가용 {v['가용']}장, 소진까지 {v['소진까지_일']}일, "
                       f"{cheap['이름']} 마감까지 {cheap['마감까지_일']}일 ({v['단계']})")
             if v["단계"] == "바닥":
-                reason += " — 발주로는 생산 중단을 막을 수 없음, 작업 계획 조정 필요"
+                reason += " — " + v["조치"]   # 코드가 정한 갈래 그대로
             return call("request_purchase", supplier=rec["공급처"], quantity=rec["수량"], reason=reason)
         if rejected and "record_hold" not in names:
             return call("record_hold", reason=f"{v['원판']} 발주 거절됨 — 다시 묻지 않고, 단계가 더 나빠지면 다시 알림")

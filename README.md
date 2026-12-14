@@ -57,7 +57,7 @@ python tests/test_scenario.py
 
 그 밖의 명령
 ```
-python run.py --profile 절약형                          # 성향을 바꿔 주문 흐름 다시 (안정형이 기본)
+python run.py --profile 안정형                          # 성향을 바꿔 다시 (기본은 절약형 = 싼 곳 우선, 안정형 = 빠른 곳 우선)
 python run.py --ask                                     # 발주 승인을 터미널에서 직접
 python -m agent.usage samples/작업기록_예시.csv          # 작업 기록 → 원판별 하루 사용량
 python -m agent.forecast ../db/02_data.sql              # 사용량 예측 오차 (실제 기록으로 되짚기)

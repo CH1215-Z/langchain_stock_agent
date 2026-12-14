@@ -4,7 +4,7 @@
 - 주문이 들어오면 그 주문이 쓸 원판(어림)이 전망의 '주문 보정'에 바로 들어간다 (이중 차감 '섞기', outlook.py).
 - 알릴지 말지는 코드 관문 하나: 신호등 단계 + '더 나빠질 때만 다시 알림'(outlook.should_wake). 주문 이벤트에서도 같다.
 - 주문 이벤트는 작업표 때문에 늘 에이전트를 깨우지만, 발주는 관문이 '알림'이라고 한 두께만 요청한다.
-- 발주는 반장 승인(interrupt) 뒤에만. 승인되면 입고 예정으로 잡히고, 납기 n일 = n일 뒤 08:30(아침 점검 전) 입고 (잠정).
+- 발주는 반장 승인(interrupt) 뒤에만. 승인되면 입고 예정으로 잡히고, 납기 n일 = n일 뒤 08:30(아침 점검 전) 입고 (A 확정 ⑥).
 """
 from __future__ import annotations
 
@@ -43,6 +43,7 @@ SYSTEM = """당신은 유리 공장 현장 반장의 개인 비서입니다.
 - request_purchase 의 공급처·두께·수량은 plan_purchase 의 '추천' 그대로, reason 에는 하루 사용량·가용 재고·소진까지 남은 날·마감을 도구 결과 숫자 그대로 씁니다.
 - '알림'이 false 이면(충분, 이미 알린 단계, 거절 후 같은 단계) 발주를 요청하지 않습니다.
 - 발주가 거절되면 다시 요청하지 말고 record_hold 로 보류 사유를 남깁니다.
+- 단계가 '바닥'이면 check_outlook 의 '조치'(작업 계획 조정 필요)를 reason 과 마지막 답에 그대로 씁니다.
 마지막 답은 반장에게 보내는 두세 줄입니다. 추측한 숫자를 쓰지 말고 도구 결과의 숫자만 씁니다."""
 
 
@@ -78,8 +79,9 @@ class Week:
         return pl.load_suppliers(self.suppliers_path, th)
 
     def stock(self) -> dict[float, dict]:
-        """작업표·build.Run 이 쓰는 모양 (두께 → 폭, 높이, 수량)."""
-        return {th: {"폭": s["폭"], "높이": s["높이"], "수량": int(s["현재고"])} for th, s in self.sheets.items()}
+        """작업표·build.Run 이 쓰는 모양 (두께 → 폭, 높이, 수량, 하루 사용량 — 여유 장수 계산용)."""
+        return {th: {"폭": s["폭"], "높이": s["높이"], "수량": int(s["현재고"]), "하루": s["하루"]}
+                for th, s in self.sheets.items()}
 
     def order_sheets(self, th: float) -> dict[str, int]:
         """진행 중 주문마다 이 두께 원판이 몇 장 필요한지 (어림). 작업 완료한 주문은 뺌."""
@@ -139,7 +141,7 @@ def make_tools(w: Week, ev: dict, now: datetime, g: dict, actions: list, run: bu
     @tool
     def check_outlook() -> str:
         """원판 재고 전망(코드 계산): 하루 사용량, 현재고, 입고 예정, 진행 중 주문 보정, 가용, 소진까지 남은 날, 공급처별 마감·단가, 신호등 단계."""
-        keep = ("단계", "신호", "하루_사용", "현재고", "입고_예정_반영", "주문_보정", "주문별_원판", "가용", "소진까지_일", "공급처")
+        keep = ("단계", "신호", "조치", "하루_사용", "현재고", "입고_예정_반영", "주문_보정", "주문별_원판", "가용", "소진까지_일", "공급처")
         return json.dumps({w.label(th): {k: x["전망"][k] for k in keep} for th, x in g.items()}, ensure_ascii=False)
 
     @tool

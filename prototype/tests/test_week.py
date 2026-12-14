@@ -11,8 +11,8 @@ from agent import week  # noqa: E402
 from agent.offline_model import OfflineModel  # noqa: E402
 
 SPEC = json.loads((ROOT / "scenario_week.json").read_text("utf-8"))
-SAVE = json.loads((ROOT / "profile_원판절약.json").read_text("utf-8"))     # 절약형
-SAFE = json.loads((ROOT / "profile.json").read_text("utf-8"))             # 안정형
+SAVE = json.loads((ROOT / "profile_절약형.json").read_text("utf-8"))     # 절약형
+SAFE = json.loads((ROOT / "profile_안정형.json").read_text("utf-8"))             # 안정형
 
 
 def play(profile, decide=lambda ev, req: ev.get("승인", "승인") == "승인"):

@@ -53,7 +53,7 @@ def choose(suppliers: list[Supplier], prefer: str, stage: str | None = None) -> 
 
 
 def arrival(now: datetime | None, lead_days: float) -> str:
-    """납기 n일 = n일 뒤 아침 점검 전 도착 (잠정, docs/09)."""
+    """납기 n일 = n일 뒤 아침 점검 전 도착 (A 확정 ⑥)."""
     if now is None:
         return f"{lead_days:g}일 뒤"
     return f"{now + timedelta(days=lead_days):%m/%d} 아침 점검 전"

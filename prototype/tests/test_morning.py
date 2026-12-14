@@ -17,8 +17,8 @@ from agent.outlook import Supplier, order_adjustment, outlook, should_wake  # no
 
 DEMO = ROOT.parent / "demo" / "morning_check"
 SPEC = json.loads((DEMO / "scenario_input.json").read_text("utf-8"))
-SAVE = json.loads((ROOT / "profile_원판절약.json").read_text("utf-8"))     # 절약형
-SAFE = json.loads((ROOT / "profile.json").read_text("utf-8"))             # 안정형
+SAVE = json.loads((ROOT / "profile_절약형.json").read_text("utf-8"))     # 절약형
+SAFE = json.loads((ROOT / "profile_안정형.json").read_text("utf-8"))             # 안정형
 CHEAP, FAST = Supplier("standard", "일반 납품처", 3, 46000), Supplier("express", "긴급 납품처", 1, 52000)
 
 
@@ -75,6 +75,7 @@ def test_outlook_stages():
     assert now["단계"] == "지금 주문" and now["추천"]["공급처"] == "긴급 납품처"
     floor = outlook(5, daily, [CHEAP, FAST], SAVE)                      # 0.82일 < 빠른 곳 납기 1일
     assert floor["단계"] == "바닥" and floor["신호"] == "⚫"
+    assert floor["조치"].startswith("작업 계획 조정")   # A 확정 ②: 바닥이면 알림 내용이 바뀜
 
 
 def test_incoming_counts_only_before_stockout():

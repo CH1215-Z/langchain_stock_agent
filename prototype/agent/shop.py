@@ -7,6 +7,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import math
 from dataclasses import dataclass, asdict
 from pathlib import Path
 
@@ -232,18 +233,26 @@ class State:
         return out
 
 
-def shortage(rows: list[Row], stock: dict[float, dict], margin: int = 0) -> dict[float, dict]:
-    """두께별 필요 원판 / 재고 / 모자라는 수(여유 장수 포함)."""
+def margins(profile: dict, stock: dict[float, dict]) -> dict[float, int]:
+    """두께별 여유 장수 (A 확정 ⑤: 여유는 `여유_일` 하나).
+    하루 사용량(`하루`)을 아는 원판 = 올림(여유_일 × 하루 사용량), 사용 기록이 없는 원판만 `재고_여유_장`."""
+    days, sheets = float(profile.get("여유_일", 0)), int(profile.get("재고_여유_장", 0))
+    return {t: (math.ceil(days * s["하루"] - 1e-9) if s.get("하루") else sheets) for t, s in stock.items()}
+
+
+def shortage(rows: list[Row], stock: dict[float, dict], margin: int | dict[float, int] = 0) -> dict[float, dict]:
+    """두께별 필요 원판 / 재고 / 모자라는 수(여유 장수 포함). margin = 모든 두께 같은 장수, 또는 두께별(`margins`)."""
     out = {}
     for t in sorted({r.t for r in rows if r.t}):
+        m = margin.get(t, 0) if isinstance(margin, dict) else margin
         pieces = [(r.w, r.h) for r in rows if r.t == t for _ in range(r.qty)]
         s = stock.get(t)
         if not s:
             out[t] = {"필요": None, "재고": 0, "부족": None, "원판": None, "메모": "이 두께의 원판이 재고 목록에 없음"}
             continue
         need = sheets_needed(pieces, s["폭"], s["높이"])
-        out[t] = {"필요": need, "재고": s["수량"], "부족": max(0, need + margin - s["수량"]),
-                  "원판": f'{s["폭"]:g}x{s["높이"]:g}'}
+        out[t] = {"필요": need, "재고": s["수량"], "부족": max(0, need + m - s["수량"]),
+                  "원판": f'{s["폭"]:g}x{s["높이"]:g}', "여유": m}
     return out
 
 

@@ -16,7 +16,8 @@ from . import shop
 SYSTEM = """당신은 유리 공장 현장 반장의 개인 비서입니다.
 사용자: {대상}
 목표: {목표}
-선호: {선호} (작업표 순서에 반영), 재고 여유 {재고_여유_장}장, 공급처는 {공급처_선호} 우선
+반장 성향: {성향} — {설명}
+작업표 순서: {선호}. 원판 여유: 사용 기록이 있으면 {여유_일}일치, 없으면 {재고_여유_장}장 (check_stock 결과의 '여유')
 
 주문서 변환기가 저장한 주문 파일이 도착하면 다음 순서로 일합니다.
 1. read_order_file 로 원문을, read_previous_order 로 같은 주문의 이전 상태를 확인합니다.
@@ -43,6 +44,14 @@ class Run:
         self.out = root / "output"
         self.suppliers_path = root / "data" / "suppliers.json"
         self.actions: list[dict] = []     # 기록용: 실제로 실행된 바깥 행동 / 보류
+        self.margin = shop.margins(profile, self.stock)   # 두께별 여유 장수
+
+
+def card(profile: dict) -> str:
+    """반장 카드: 이 비서가 어떤 기준으로 판단하는지 한 줄 (실행 첫 화면·작업표 맨 위)."""
+    return (f"👷 반장 성향: {profile.get('성향', '-')} — 여유 {profile.get('여유_일', 1)}일"
+            f"(사용 기록 없는 원판은 {profile.get('재고_여유_장', 0)}장), 공급처 {profile.get('공급처_선호', '싼 곳')} 우선, "
+            f"작업표 {profile.get('선호', '-')}")
 
 
 def shown(run: Run, p: Path) -> str:
@@ -53,7 +62,7 @@ def shown(run: Run, p: Path) -> str:
 def purchase_plan(run: Run) -> dict:
     """두께별 발주안. 더 필요 = 부족 − 이미 승인된 같은 두께 발주(아직 입고 전) 수량."""
     rows = run.state.active_rows((run.oid, run.rows))
-    short = shop.shortage(rows, run.stock, int(run.profile.get("재고_여유_장", 0)))
+    short = shop.shortage(rows, run.stock, run.margin)
     prefer = run.profile.get("공급처_선호", "싼 곳")
     out = {}
     for t, v in short.items():
@@ -117,7 +126,7 @@ def make_tools(run: Run):
     def check_stock() -> str:
         """진행 중인 모든 주문(지금 주문 포함) 기준으로 두께별 필요 원판 수(어림), 재고, 부족 수(여유 장수 포함)."""
         rows = run.state.active_rows((run.oid, run.rows))
-        s = shop.shortage(rows, run.stock, int(run.profile.get("재고_여유_장", 0)))
+        s = shop.shortage(rows, run.stock, run.margin)
         return json.dumps({f"{t:g}T": v for t, v in s.items()}, ensure_ascii=False)
 
     @tool
@@ -132,9 +141,10 @@ def make_tools(run: Run):
         else:   # 원판 절약: 두께별로 모아 큰 조각부터 (같은 원판에 같이 놓이게)
             rows.sort(key=lambda r: (r.t or 0, -(r.w * r.h)))
             how = "두께별로 모아 큰 조각부터 (원판 절약)"
-        stock = shop.shortage(run.state.active_rows((run.oid, run.rows)), run.stock, int(run.profile.get("재고_여유_장", 0)))
+        stock = shop.shortage(run.state.active_rows((run.oid, run.rows)), run.stock, run.margin)
         lines = [f"# 재단 작업표 — {run.oid} ({rows[0].customer})", "",
                  f"- 받은 파일: `{run.path.name}` · 이벤트 {run.event['id']} {run.event['시각']}",
+                 f"- {card(run.profile)}",
                  f"- 순서: {how}", "",
                  "| 순서 | 수량 | 폭 | 높이 | 두께 | 재질 | 비고 | 랙 | 변경 |", "|---|---|---|---|---|---|---|---|---|"]
         for i, r in enumerate(rows, 1):
@@ -145,9 +155,9 @@ def make_tools(run: Run):
         for d in gone:
             r = d["줄"]
             lines.append(f"| - | ~~{r['qty']}~~ | ~~{r['w']:g}~~ | ~~{r['h']:g}~~ | {r['t']} | {r['material']} | {r['note']} | | ★ 삭제 |")
-        lines += ["", "## 원판 (진행 중 주문 전체 기준, 어림)", "", "| 두께 | 원판 | 필요 | 재고 | 부족 |", "|---|---|---|---|---|"]
+        lines += ["", "## 원판 (진행 중 주문 전체 기준, 어림)", "", "| 두께 | 원판 | 필요 | 여유 | 재고 | 부족 |", "|---|---|---|---|---|---|"]
         for t, v in stock.items():
-            lines.append(f"| {t:g}T | {v['원판']} | {v['필요']} | {v['재고']} | {'**' + str(v['부족']) + '**' if v['부족'] else 0} |")
+            lines.append(f"| {t:g}T | {v['원판']} | {v['필요']} | {v.get('여유', 0)} | {v['재고']} | {'**' + str(v['부족']) + '**' if v['부족'] else 0} |")
         if run.problems:     # 입력 오류는 코드가 그대로 적는다 (LLM 이 빠뜨려도 남게)
             lines += ["", f"## 확인할 줄 (`{run.path.name}`" + (f" {run.sheet} 시트" if run.sheet else "") + ")", "",
                       "| 행 | 내용 | 처리 |", "|---|---|---|"]
@@ -205,7 +215,7 @@ def build(run: Run, model):
     return create_deep_agent(
         model=model,
         tools=make_tools(run),
-        system_prompt=SYSTEM.format(**run.profile),
+        system_prompt=SYSTEM.format(**{"성향": "-", "설명": "-", "여유_일": 1, "재고_여유_장": 0, **run.profile}),
         interrupt_on={"request_purchase": {"allowed_decisions": ["approve", "reject"]}},
         checkpointer=MemorySaver(),
         name="glass-shop-assistant",

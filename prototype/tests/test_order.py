@@ -87,7 +87,16 @@ def test_sheets_needed_one_estimate():
         assert "안 들어갑니다" in str(e)
 
 
-TESTS = [test_xlsx_sample_reports_rows_to_check, test_same_order_csv_and_xlsx_same_fingerprint, test_demo_converted_xlsx,
+def test_margin_in_days_unless_no_usage():
+    """A 확정 ⑤: 여유는 여유_일 하나. 사용 기록 있는 원판 = 올림(여유_일 × 하루), 없는 원판만 재고_여유_장."""
+    stock = {5.0: {"폭": 3353, "높이": 2134, "수량": 30, "하루": 55 / 9}, 8.0: {"폭": 2440, "높이": 3660, "수량": 1}}
+    assert shop.margins({"여유_일": 1, "재고_여유_장": 0}, stock) == {5.0: 7, 8.0: 0}
+    assert shop.margins({"여유_일": 2, "재고_여유_장": 1}, stock) == {5.0: 13, 8.0: 1}
+    rows = [shop.Row(qty=29, w=3300, h=2100, t=5.0)]
+    assert shop.shortage(rows, stock, {5.0: 7})[5.0]["부족"] == 6       # 29 + 여유 7 − 재고 30
+
+
+TESTS = [test_xlsx_sample_reports_rows_to_check, test_margin_in_days_unless_no_usage, test_same_order_csv_and_xlsx_same_fingerprint, test_demo_converted_xlsx,
          test_csv_rules_and_errors, test_gate_reports_unreadable_file, test_sheets_needed_one_estimate]
 
 if __name__ == "__main__":
