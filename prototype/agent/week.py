@@ -21,6 +21,7 @@ from langgraph.types import Command
 from . import build, shop
 from . import outlook as ol
 from . import plan as pl
+from .console import tracing_scope
 from .trace import trace_of
 
 ARRIVE_AT = time(8, 30)
@@ -292,4 +293,5 @@ def run_event(w: Week, ev: dict, model, decide, tr=None) -> dict:
 def replay(spec: dict, profile: dict, model, root: Path, out: Path, decide, usage: dict | None = None, tr=None) -> list[dict]:
     """한 주 이벤트를 시간 순서대로. decide(event, action_request) -> 승인 여부."""
     w = Week(spec, profile, root, out, usage)
-    return [run_event(w, ev, model, decide, tr) for ev in sorted(spec["이벤트"], key=lambda e: t(e["시각"]))]
+    with tracing_scope(tr):
+        return [run_event(w, ev, model, decide, tr) for ev in sorted(spec["이벤트"], key=lambda e: t(e["시각"]))]

@@ -107,3 +107,10 @@ class Tracing:
                 wait_for_all_tracers()
             except Exception:
                 pass
+
+
+def tracing_scope(tr: "Tracing | None"):
+    """이 안에서 돌린 에이전트를 LangSmith 에 올릴지. run.py 의 Tracing 이 켜 둔 때만 올리고,
+    시험처럼 run.py 를 거치지 않고 부르면(tr 없음) 끈다 — 환경 변수만 켜져 있으면 'default' 프로젝트에 쌓이기 때문."""
+    from langsmith import tracing_context
+    return tracing_context(enabled=bool(tr and tr.on))

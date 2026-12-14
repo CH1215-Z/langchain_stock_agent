@@ -27,7 +27,7 @@ from langchain_core.tracers.context import collect_runs
 from langgraph.types import Command
 
 from agent import morning, shop, usage, week
-from agent.console import Tracing, setup_console
+from agent.console import Tracing, setup_console, tracing_scope
 from agent.build import Run, build, note_decision
 from agent.trace import trace_of
 
@@ -69,7 +69,7 @@ def handle(event: dict, state: shop.State, profile: dict, model, ask: bool, tr: 
     cfg = {"configurable": {"thread_id": f"{event['id']}-{profile['선호']}"}, "run_name": f"이벤트 {event['id']}",
            "tags": tr.tags(g["판정"], profile["선호"], profile.get("성향", "")),
            "metadata": tr.metadata(event=event, gate=g["판정"], 성향=profile.get("성향", ""))}
-    with collect_runs() as runs:        # LangSmith 실행 id (승인 전·후로 두 번 부르면 두 건)
+    with collect_runs() as runs, tracing_scope(tr):   # LangSmith 실행 id (승인 전·후로 두 번 부르면 두 건)
         msg = (f"[이벤트 {event['id']} {event['시각']}] 주문 파일 도착: {event['파일']} "
                f"(관문 판정: {g['판정']}, 주문 {g['주문']}). 처리해 주세요.")
         result = agent.invoke({"messages": [{"role": "user", "content": msg}]}, cfg)

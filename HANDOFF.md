@@ -3,6 +3,7 @@
 > 작업을 시작할 때 `AGENTS.md`와 이 파일을 읽고, 시작하면 "작업 중" 표에 한 줄 추가(바로 push), 끝나면 그 줄을 지우고 맨 위 "기록"에 한 줄 + 아래 칸들을 고친다. (사람·모든 AI 공통)
 
 ## 기록 (최신이 위)
+- 2026-12-14 C/Claude Code: 시험(`test_week`·`test_morning`)이 run.py 를 거치지 않아 LangSmith `default` 프로젝트에 대본 실행이 쌓이던 문제 고침 — 재생 함수가 직접 기록을 끔(`tracing_scope`). `default` 프로젝트는 지워도 다시 안 생김
 - 2026-12-14 C/Claude Code: **주문 흐름 + 아침 점검 통합** (`prototype/agent/week.py`, `scenario_week.json`). 한 원판 재고(5T 3353×2134, 실제 사용량 6.11장/일)와 한 주 시간 줄에서 주문 도착·중복·정정·사용·아침 점검·입고·작업 완료를 재생. 주문이 쓸 원판이 전망에 바로 반영(섞기), 같은 관문으로 알림. 절약형: 화 곧 주문 거절 → 수정 주문은 같은 단계라 침묵 → 큰 주문으로 지금 주문 → 긴급 33장 승인 → 입고 후 침묵. 안정형은 월요일에 먼저 발주. 대본·Haiku 같은 결과. **시나리오는 C 초안, A·B 검토 필요**
 - 2026-12-14 C/Claude Code: **Windows 출력 + LangSmith 정리**. 콘솔을 UTF-8로 바꿔 CP949 콘솔에서 멈추던 문제 해결(`python -X utf8` 없이 됨). LangSmith: 진짜 LLM 실행만 `langchain_stock_agent` 프로젝트, 대본 모델은 `--langsmith`일 때만 `langchain_stock_agent-대본`. 태그·메타데이터(모델, 성향, git 커밋), 화면·jsonl에 실행 링크. 12/14 오후까지 `default` 프로젝트에 쌓인 실행(대본·Haiku 섞임)은 예전 것
 - 2026-12-14 C/Claude Code: **④ 주문서 xlsx 읽기 완료**. 주문서 변환기 출력을 csv·xlsx 둘 다 읽고(활성 시트부터 칸 이름 있는 시트), 건너뛰거나 바꾼 줄을 행 번호와 함께 작업표 "확인할 줄"·도구 결과에 남김. 읽을 수 없는 파일은 관문이 "읽기 실패"로 남김. 원판 수 어림 두 개(prototype `sheets_needed`, demo `sheet_plan`)를 하나로 합침 — 방향 몇 가지 중 최소(16조각 4→3장, 브레인상가 demo 방식 20→11장), 기존 시나리오 숫자는 그대로. 가상 xlsx 예제 + 이벤트 E7 추가, Haiku 17/17 같음
@@ -30,7 +31,6 @@
 ## 작업 중 (시작할 때 한 줄 추가 → 바로 push, 끝나면 지우기 — `AGENTS.md` 2장)
 | 누구 (사람 / AI) | 무엇 | 건드리는 파일·폴더 | 브랜치 | 시작 |
 |---|---|---|---|---|
-| C / Claude Code (클라우드) | 시험 실행이 LangSmith default 에 올라가는 문제 | `prototype/agent/morning.py`, `prototype/agent/week.py`, `prototype/agent/console.py`, `prototype/tests/` | `main` | 12/14 17:50 |
 
 ## 지금 상태
 - B 시연 리허설: [시제품 리허설 MP4](demo/시제품_시연_리허설.mp4)에 E2 중복 침묵, E3 수정 작업표·발주 승인, E4 거절 보류, 입고 후 해결을 담음. 오프라인 대본 모델로 실행한 결과를 자막과 함께 편집한 무음 영상.
