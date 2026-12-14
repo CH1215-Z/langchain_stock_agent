@@ -3,6 +3,7 @@
 > 작업을 시작할 때 `AGENTS.md`와 이 파일을 읽고, 시작하면 "작업 중" 표에 한 줄 추가(바로 push), 끝나면 그 줄을 지우고 맨 위 "기록"에 한 줄 + 아래 칸들을 고친다. (사람·모든 AI 공통)
 
 ## 기록 (최신이 위)
+- 2026-12-14 C/Claude Code: **새 환경 재현 확인** — 새로 clone + Python 3.11 + 키 없음 + CP949 콘솔로 README의 모든 명령 실행. 고친 것 2개: ① `build.py` 한 줄이 Python 3.12 전용 문법이라 3.11에서 시작도 못 함 → 고침 ② Windows는 한국 시간 자료가 없어 `run.py`가 멈춤(`ZoneInfoNotFoundError`, 시간대 파일 없는 환경으로 재현) → requirements에 `tzdata`. 루트 README를 시연 3가지·Windows/macOS 가상 환경 실행법으로 다시 씀("시나리오 6개" 등 옛 설명 정리). 시험 5초 `ok`
 - 2026-12-14 C/Claude Code: **사용량 예측 오차 측정** (`prototype/agent/forecast.py`, 결과·해석 `docs/10_사용량_예측_오차.md`). 실제 기록으로 되짚어 보니 날마다 출렁임이 커서 오차율 40~100%, 지금 규칙(14일 가동일 평균 × n일)은 기계 전체로 +43%(일찍 알림), 11/30부터 쓰기 시작한 3353×2134는 −45%(여유 2일로도 못 막은 날 30%, 7일 평균이면 11%). 기록 4주뿐이라 경향만
 - 2026-12-14 C/Claude Code: 시험(`test_week`·`test_morning`)이 run.py 를 거치지 않아 LangSmith `default` 프로젝트에 대본 실행이 쌓이던 문제 고침 — 재생 함수가 직접 기록을 끔(`tracing_scope`). `default` 프로젝트는 지워도 다시 안 생김
 - 2026-12-14 C/Claude Code: **주문 흐름 + 아침 점검 통합** (`prototype/agent/week.py`, `scenario_week.json`). 한 원판 재고(5T 3353×2134, 실제 사용량 6.11장/일)와 한 주 시간 줄에서 주문 도착·중복·정정·사용·아침 점검·입고·작업 완료를 재생. 주문이 쓸 원판이 전망에 바로 반영(섞기), 같은 관문으로 알림. 절약형: 화 곧 주문 거절 → 수정 주문은 같은 단계라 침묵 → 큰 주문으로 지금 주문 → 긴급 33장 승인 → 입고 후 침묵. 안정형은 월요일에 먼저 발주. 대본·Haiku 같은 결과. **시나리오는 C 초안, A·B 검토 필요**
@@ -32,7 +33,6 @@
 ## 작업 중 (시작할 때 한 줄 추가 → 바로 push, 끝나면 지우기 — `AGENTS.md` 2장)
 | 누구 (사람 / AI) | 무엇 | 건드리는 파일·폴더 | 브랜치 | 시작 |
 |---|---|---|---|---|
-| C / Claude Code (클라우드) | 새 환경 재현 확인 + README 정리 | `README.md`, `prototype/README.md`, `prototype/requirements.txt`, `prototype/agent/build.py`(Python 3.11 문법 한 줄) | `c/readme` | 12/14 18:30 |
 
 ## 지금 상태
 - B 시연 리허설: [시제품 리허설 MP4](demo/시제품_시연_리허설.mp4)에 E2 중복 침묵, E3 수정 작업표·발주 승인, E4 거절 보류, 입고 후 해결을 담음. 오프라인 대본 모델로 실행한 결과를 자막과 함께 편집한 무음 영상.
@@ -70,7 +70,7 @@
 
 ## 다음 할 일
 - B 영상: 아침 점검 연결·검증 후 새 주문 없이 발주 마감을 감지하는 장면을 최종 영상에 추가.
-1. B: 사용자 PC(Windows)에서 `python run.py`, `python run.py --scenario 아침점검 --compare`, `python tests/test_scenario.py` 재현 — 이제 `-X utf8` 없이 돼야 함. 그림 글자(🟢)가 깨지거나 멈추면 알려 주기. 영상 후보는 E3 수정 주문 → 승인 → 발주 요청서와 E2 중복 주문 침묵.
+1. B: 사용자 PC(Windows)에서 루트 `README.md` "바로 실행" 순서대로 재현 (`git pull` 후 **`pip install -r requirements.txt` 다시** — `tzdata` 추가됨, Python 3.11 이상). `python run.py`, `python run.py --scenario 한주 --compare`, `python tests/test_scenario.py` — 이제 `-X utf8` 없이 돼야 함. 클라우드(Linux)에서는 Python 3.11·CP949 흉내까지 확인함. 그림 글자(🟢)가 깨지거나 멈추면 알려 주기. 영상 후보는 E3 수정 주문 → 승인 → 발주 요청서와 E2 중복 주문 침묵.
 2. A: 업종·규칙표 확정. 설명서 "판단 정확성"에 `docs/10` 숫자(B가 12/18 넘기기로 한 예측 오차) 사용 가능. 시연 초안의 실제 사용량 + 가상 재고·입고 구성과 알림에 적용할 공급처 납기 기준을 확인.
 3. (C) 다음 후보: 재질별 재고(R9 결정 후), 잔재 기준(R8 결정 후) 반영, 최종 Sonnet 비교, 제출용 README·영상 정리 지원. A 확인 6개가 오면 잠정값만 profile에서 바꿈
 - B 영상 후보(통합): `python run.py --scenario 한주 --compare` — 거절 후 같은 단계 침묵, 큰 주문으로 다시 알림, 성향별 차이가 한 화면에
