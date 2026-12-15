@@ -103,20 +103,21 @@ class OfflineModel(BaseChatModel):
         asked = any(tc["name"] == "request_purchase" for m in messages[last_h:] if isinstance(m, AIMessage)
                     for tc in m.tool_calls)
         cheap = min(v["공급처"], key=lambda s: (s["단가"], s["납기_일"]))
+        u = v.get("단위", "장")
         if rec and not asked:
-            reason = (f"{v['원판']} 하루 {v['하루_사용']}장 사용, 가용 {v['가용']}장, 소진까지 {v['소진까지_일']}일, "
+            reason = (f"{v['원판']} 하루 {v['하루_사용']}{u} 사용, 가용 {v['가용']}{u}, 소진까지 {v['소진까지_일']}일, "
                       f"{cheap['이름']} 마감까지 {cheap['마감까지_일']}일 ({v['단계']})")
             if v["단계"] == "바닥":
                 reason += " — " + v["조치"]   # 코드가 정한 갈래 그대로
             return call("request_purchase", supplier=rec["공급처"], quantity=rec["수량"], reason=reason)
         if rejected and "record_hold" not in names:
             return call("record_hold", reason=f"{v['원판']} 발주 거절됨 — 다시 묻지 않고, 단계가 더 나빠지면 다시 알림")
-        sup = ", ".join(f"{s['이름']} 마감까지 {s['마감까지_일']}일·장당 {s['단가']:,}원" for s in v["공급처"])
+        sup = ", ".join(f"{s['이름']} 마감까지 {s['마감까지_일']}일·{u}당 {s['단가']:,}원" for s in v["공급처"])
         head = f"{v['신호']} {v['원판']} 소진까지 {v['소진까지_일']}일 ({sup})."
         if rejected:
             return say(head + " 발주는 거절되어 보류했습니다.")
         if rec:
-            return say(head + f" {rec['공급처']} {rec['수량']}장(약 {rec['금액']:,}원) 발주를 보냈습니다 — {rec['이유']}.")
+            return say(head + f" {rec['공급처']} {rec['수량']}{u}(약 {rec['금액']:,}원) 발주를 보냈습니다 — {rec['이유']}.")
         return say(head)
 
     def _week(self, messages, last_h, done, names, res, call, say):

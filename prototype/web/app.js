@@ -14,6 +14,9 @@ const days = (n) => (Math.round(n * 10) / 10).toFixed(1);
 const STAGE = { "충분": "충분", "곧 주문": "곧", "지금 주문": "지금", "바닥": "바닥" };
 const STAGE_WORD = { "충분": "넉넉함", "곧 주문": "곧 주문", "지금 주문": "지금 주문", "바닥": "이미 늦음" };
 let state = null, timer = null, opts = null;
+let W = { "호칭": "반장", "품목": "원판" };          // 시연마다 바뀌는 말 (매장 시연 = 점장·재료)
+const u = (c) => (c && c["단위"]) || "장";        // 세는 단위 (원판 = 장, 매장 = 통·줄)
+const ig = (w) => w + ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? "이" : "가");   // 받침 따라 이/가
 
 async function api(path, body, raw) {
   const r = await fetch(path, body === undefined ? {} : { method: "POST", body: raw ? body : JSON.stringify(body),
@@ -32,7 +35,7 @@ function toast(msg, err) {
 async function setup() {
   opts = await api("/api/options");
   $("scenario").innerHTML = opts["시연"].map((s) => `<option value="${esc(s["값"])}">${esc(s["이름"])}</option>`).join("");
-  $("profiles").innerHTML = '<legend>반장 성향</legend>' + opts["성향"].map((p) =>
+  $("profiles").innerHTML = '<legend>성향</legend>' + opts["성향"].map((p) =>
     `<label title="${esc(p["설명"])}"><input type="radio" name="성향" value="${esc(p["값"])}"><span>${esc(p["값"])}</span></label>`).join("");
   $("model").innerHTML = opts["모델"].map((m) => {
     const off = m["값"] !== "대본" && !opts["키"];
@@ -67,14 +70,14 @@ function axis(c) {
     const short = s["이름"].split(" ")[0];
     return `<span class="mark bottom ${late ? "late" : ""} ${s["마감까지_일"] / max < 0.12 ? "start" : ""}" style="left:${pos(Math.max(0, s["마감까지_일"]))};bottom:${-2 - i * 17}px"><i></i>${esc(short)} 마감${late ? " 지남" : ` ${days(s["마감까지_일"])}일`}</span>`;
   }).join("");
-  return `<div class="axis" style="margin-bottom:${(sups.length - 1) * 17}px" role="img" aria-label="오늘부터 원판이 떨어질 때까지 ${days(end)}일, 공급처별 발주 마감 표시">
+  return `<div class="axis" style="margin-bottom:${(sups.length - 1) * 17}px" role="img" aria-label="오늘부터 ${esc(ig(c["원판"]))} 떨어질 때까지 ${days(end)}일, 공급처별 발주 마감 표시">
     <div class="track"><div class="fill" style="width:${pos(end)}"></div></div>
     <span class="mark" style="left:0"><i></i></span>
     <span class="mark end" style="left:${pos(end)}">떨어짐 ${days(end)}일<i></i></span>${marks}</div>`;
 }
 function stockCard(c) {
   const k = STAGE[c["단계"]];
-  const incoming = c["입고_예정"].map((p) => `${sheets(p["수량"])}장 ${p["도착"]}`).join(", ");
+  const incoming = c["입고_예정"].map((p) => `${sheets(p["수량"])}${u(c)} ${p["도착"]}`).join(", ");
   const orders = Object.entries(c["주문별_원판"] || {}).map(([o, n]) => `${o} ${n}장`).join(", ");
   const rows = c["공급처"].map((s) => `<tr><td>${esc(s["이름"])}</td><td class="n">${s["납기_일"]}일</td><td class="n">${won(s["단가"])}</td>
       <td class="n ${s["마감_지남"] ? "late-text" : ""}">${s["마감_지남"] ? "지남 (" + days(s["마감까지_일"]) + "일)" : days(s["마감까지_일"]) + "일 남음"}</td></tr>`).join("");
@@ -84,14 +87,14 @@ function stockCard(c) {
     <div class="sheet-body"><div>
     <div class="big"><strong>${days(c["소진까지_일"])}</strong><span>일 뒤 떨어짐</span></div>
     <ul class="facts">
-      <li>현재고 <b>${sheets(c["현재고"])}장</b></li><li>하루 <b>${days(c["하루_사용"])}장</b> 사용</li>
+      <li>현재고 <b>${sheets(c["현재고"])}${u(c)}</b></li><li>하루 <b>${days(c["하루_사용"])}${u(c)}</b> 사용</li>
       ${incoming ? `<li>입고 예정 <b>${esc(incoming)}</b></li>` : ""}
       ${c["주문_보정"] ? `<li>진행 중 주문 몫 <b>−${sheets(c["주문_보정"])}장</b></li>` : ""}
     </ul>
     ${c["단계"] !== "충분" ? `<p class="action-line">${esc(DO[c["단계"]] || c["조치"])}</p>` : ""}
     </div><div>
     ${axis(c)}
-    <table class="sup"><thead><tr><th>공급처</th><th>납기</th><th>장당</th><th>발주 마감</th></tr></thead><tbody>${rows}</tbody></table>
+    <table class="sup"><thead><tr><th>공급처</th><th>납기</th><th>${u(c)}당</th><th>발주 마감</th></tr></thead><tbody>${rows}</tbody></table>
     ${orders ? `<p class="hint">진행 중 주문이 쓸 원판(어림): ${esc(orders)}</p>` : ""}
     </div></div>
   </article>`;
@@ -103,15 +106,15 @@ function askCard(p, s) {
   const urgent = ["지금 주문", "바닥"].includes(card["단계"]);
   const cands = (p["발주안"] && p["발주안"]["후보"]) || [];
   const alts = cands.map((c) => `<tr class="${c["추천"] ? "pick" : ""}"><td>${esc(c["공급처"])}${c["추천"] ? " (추천)" : ""}</td>
-      <td class="n">${c["수량"]}장</td><td class="n">${esc(c["금액_표시"])}</td><td>${esc(c["도착"])}</td>
+      <td class="n">${c["수량"]}${u(p)}</td><td class="n">${esc(c["금액_표시"])}</td><td>${esc(c["도착"])}</td>
       <td>${esc(c["추천"] ? p["발주안"]["추천_이유"] || "" : c["안_고른_이유"] || "")}</td></tr>`).join("");
   return `<div class="card ask ${urgent ? "urgent" : ""}">
     <span class="ask-tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5m0 3h.01M10.3 3.9L2.4 17.5A2 2 0 004.1 20.5h15.8a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       발주 승인 요청 · ${esc(p["이벤트"]["시각"])} ${esc(p["이벤트"]["종류"])}</span>
-    <h3>${esc(p["공급처"])}에 ${esc(p["원판"])} ${p["수량"]}장 발주할까요?</h3>
+    <h3>${esc(p["공급처"])}에 ${esc(p["원판"])} ${p["수량"]}${u(p)} 발주할까요?</h3>
     <div class="money">${esc(p["금액_표시"])}</div>
     <dl><dt>도착</dt><dd>${esc(p["도착"])} (납기 ${p["납기_일"]}일)</dd>
-      <dt>장당</dt><dd>${won(p["단가"])}</dd>
+      <dt>${u(p)}당</dt><dd>${won(p["단가"])}</dd>
       <dt>비서 설명</dt><dd>${esc(plain(p["사유"]))}</dd></dl>
     ${alts ? `<table class="alts"><thead><tr><th>공급처</th><th>수량</th><th>금액</th><th>도착</th><th>이유</th></tr></thead><tbody>${alts}</tbody></table>` : ""}
     <div class="ask-buttons">
@@ -130,7 +133,7 @@ function todo(s) {
   if (s["승인_대기"]) head = `<b>발주 승인을 기다리고 있습니다.</b><p class="hint">바로 위 알림에서 승인 또는 거절을 눌러 주세요.</p>`;
   else if (done) head = `<b>시연이 끝났습니다.</b><p class="hint">'처음부터'로 다시 하거나 '이 비서는' 탭에서 성향을 바꿔 비교해 보세요.</p>`;
   else if (bad.length) head = `<b>지금 따로 할 일은 없습니다.</b><p class="hint">${bad.map((c) => esc(c["원판"]) + " " + esc(STAGE_WORD[c["단계"]])).join(", ")} — 이미 알렸거나 거절한 단계라 더 나빠질 때만 다시 알립니다.</p>`;
-  else head = `<b>지금 할 일 없음 — 원판이 넉넉합니다.</b><p class="hint">알릴 일이 생기면 어느 화면에 있든 위에 승인 요청이 뜹니다.</p>`;
+  else head = `<b>지금 할 일 없음 — ${esc(ig(W["품목"]))} 넉넉합니다.</b><p class="hint">알릴 일이 생기면 어느 화면에 있든 위에 승인 요청이 뜹니다.</p>`;
   return `<div class="card"><div class="quiet"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <div>${head}</div></div>
     ${last ? `<div class="msg"><div class="msg-label">비서의 마지막 알림 · ${esc(last["시각"])}</div>${esc(plain(last["최종"]))}</div>` : ""}</div>`;
@@ -140,7 +143,7 @@ function glance(s) {
   return s["재고"].map((c) => { const k = STAGE[c["단계"]];
     return `<a class="card glance-row s-${k}" href="#재고"><span class="stage ${k}"><span class="dot" aria-hidden="true"></span>${esc(STAGE_WORD[c["단계"]])}</span>
       <span class="glance-name">${esc(c["원판"])}</span><span class="glance-days"><b>${days(c["소진까지_일"])}일</b> 뒤 떨어짐</span>
-      <span class="glance-stock">현재고 ${sheets(c["현재고"])}장</span></a>`; }).join("");
+      <span class="glance-stock">현재고 ${sheets(c["현재고"])}${u(c)}</span></a>`; }).join("");
 }
 
 // ---------- 알림 (어느 탭에 있든 탭 바로 아래에 뜸) ----------
@@ -167,7 +170,7 @@ function entry(e) {
   const kind = e["종류"].split(" ")[0];
   const stage = Object.keys(STAGE).find((k) => (e["판정"] || "").includes(k));
   const dot = stage ? `<span class="dot d-${STAGE[stage]}" aria-hidden="true"></span>` : "";
-  const chips = [...e["승인"].map((a) => `<span class="chip ${a["결정"]}">${a["결정"]} · ${esc(a["공급처"])} ${a["수량"]}장</span>`),
+  const chips = [...e["승인"].map((a) => `<span class="chip ${a["결정"]}">${a["결정"]} · ${esc(a["공급처"])} ${a["수량"]}${u(a)}</span>`),
                  ...e["입고"].map((x) => `<span class="chip 입고">${esc(x)}</span>`)].join("");
   const link = (e["링크"] || [])[0];
   const verdict = e["깨움"]
@@ -188,31 +191,42 @@ const list = (items, empty) => (items.length ? items.join("") : `<li class="empt
 function decisions(s) {
   return s["타임라인"].flatMap((e) => e["승인"].map((a) => {
     const sent = (e["행동"] || []).find((x) => x["행동"] === "발주 요청 보냄" && x["공급처"] === a["공급처"]);
-    return `<li><span><span class="chip ${esc(a["결정"])}">${esc(a["결정"])}</span>${esc(a["공급처"])} ${a["수량"]}장${sent && sent["금액"] ? " · " + won(sent["금액"]) : ""}
+    return `<li><span><span class="chip ${esc(a["결정"])}">${esc(a["결정"])}</span>${esc(a["공급처"])} ${a["수량"]}${u(a)}${sent && sent["금액"] ? " · " + won(sent["금액"]) : ""}
       <span class="file-use">${esc(e["시각"])} ${esc(e["종류"])} — ${esc(e["설명"])}</span></span></li>`;
   }));
 }
+// 시연 업종에 맞는 말: 호칭·품목 글자, '이 비서는' 소개 (매장 시연은 서버가 소개를 줌)
+const INTRO = $("intro").innerHTML;
+function words(s) {
+  W = { "호칭": "반장", "품목": "원판", ...(s["말"] || {}) };
+  document.querySelectorAll("[data-w]").forEach((el) => (el.textContent = W[el.dataset.w]));
+  const i = s["소개"];
+  const html = i ? `<h2 id="h-about">${esc(i["제목"])}</h2><ul class="saves">${i["줄여주는_일"].map(([b, t]) => `<li><b>${esc(b)}</b> — ${esc(t)}</li>`).join("")}</ul>
+      <p class="you">${esc(i["할_일"])}</p>` : INTRO;
+  if ($("intro").dataset.for !== s["시연"]) { $("intro").innerHTML = html; $("intro").dataset.for = s["시연"]; }
+}
 function render(s) {
   state = s;
+  words(s);
   syncSetup(s);
   $("now").textContent = s["지금"];
   const ai = s["모델"] === "대본" ? "대본 모델 (연습용)" : s["모델"];
   $("who-top").textContent = `${s["성향"]} · ${ai}`;
   const desc = s["성향_설명"].split("=").slice(1).join("=").trim() || s["성향_설명"];
-  $("profile-strip").innerHTML = [["사용자", s["대상"]], ["반장 성향", `${s["성향"]} — ${desc}`], ["목표", s["목표"]],
+  $("profile-strip").innerHTML = [["사용자", s["대상"]], ["성향", `${s["성향"]} — ${desc}`], ["목표", s["목표"]],
     ["AI", ai + (s["기록"] ? " · LangSmith 기록 켜짐" : "")]]
     .map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join("");
   const tl = s["타임라인"];
   const calls = tl.filter((e) => e["승인"].length).length + (s["승인_대기"] ? 1 : 0);
   const quiet = tl.filter((e) => !e["깨움"] && ["아침 점검", "주문"].includes(e["종류"])).length;
-  $("tally").innerHTML = [["처리한 일", tl.length], ["반장을 부른 횟수", calls, "hot"], ["조용히 넘긴 점검·주문", quiet],
+  $("tally").innerHTML = [["처리한 일", tl.length], [`${W["호칭"]}을 부른 횟수`, calls, "hot"], ["조용히 넘긴 점검·주문", quiet],
     ["바로 쓸 문서", s["파일"].length]].map(([k, v, c]) => `<div class="${c || ""}"><dt>${k}</dt><dd>${v}</dd></div>`).join("");
 
   // 알림: 내용이 바뀔 때만 다시 그림 (누르는 중인 버튼이 사라지지 않게)
   const n = notice(s);
   if (n !== notice.last) { $("notice").innerHTML = n; notice.last = n; }
   $("badge").hidden = !s["승인_대기"];
-  document.title = (s["승인_대기"] ? "(승인 요청) " : "") + "떨어지기 전에 — 반장 화면";
+  document.title = (s["승인_대기"] ? "(승인 요청) " : "") + `떨어지기 전에 — ${W["호칭"]} 화면`;
 
   $("todo").innerHTML = todo(s);
   $("glance").innerHTML = glance(s);

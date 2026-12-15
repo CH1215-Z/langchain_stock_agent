@@ -23,7 +23,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 import run as cli                      # .env 읽기, 모델·성향 고르기는 run.py 와 같게
-from agent import morning, week
+from agent import morning, store, week
 from agent import outlook as ol
 from agent import plan as pl
 from agent.build import card
@@ -36,9 +36,10 @@ UPLOAD = ROOT / "samples" / "업로드"   # .gitignore — 올린 주문서는 g
 SCENARIOS = {
     "한주": {"이름": "한 주 (주문 + 아침 점검)", "파일": "scenario_week.json", "올리기": True},
     "아침점검4일": {"이름": "아침 점검 4일", "파일": "scenario_morning_4days.json", "올리기": False},
+    "매장": {"이름": "매장 — 아이스크림 가게 (서브, 가상)", "파일": "scenario_store.json", "올리기": False},
 }
 KIND_MORNING = {"stock_consumed": "사용", "existing_purchase_approved": "발주 확인", "purchase_received": "입고",
-                "morning_check": "아침 점검"}
+                "morning_check": "아침 점검", "sold": "판매"}
 DAYS = "월화수목금토일"
 USES = {   # 만든 파일을 반장이 어디에 바로 쓰는지
     "작업표": ("작업표", "현장에 출력해 재단 순서대로 작업. 바뀐 줄 ★, 원판 부족, 확인할 엑셀 행 표시"),
@@ -78,11 +79,18 @@ class Session:
             self.w = week.Week(spec, self.profile, ROOT, self.out)
             self.events = sorted(spec["이벤트"], key=lambda e: week.t(e["시각"]))
             self.title = spec.get("설명", "")
+        elif store.is_store_spec(spec):       # 서브 시연: 품목 여러 개, 같은 아침 점검 엔진
+            self.st = store.Store(spec, self.profile, self.out)
+            self.profile = self.st.profile
+            self.events = store.events_of(spec)
+            self.title = spec.get("설명", "")
         else:
             spec = morning.extend_spec(spec, path)
             self.m = morning.Morning(spec, self.profile, self.out)
             self.events = morning.events_of(spec)
             self.title = spec.get("name", "")
+        self.intro = spec.get("화면_소개") if isinstance(spec, dict) else None
+        self.words = {"호칭": "반장", "품목": "원판", **spec.get("말", {})} if isinstance(spec, dict) else {"호칭": "반장", "품목": "원판"}
         self.i = 0
         self.now = self.at(self.events[0]) - timedelta(minutes=1)
         self.timeline: list[dict] = []
@@ -103,6 +111,8 @@ class Session:
         if self.scenario == "한주":
             return {"id": ev["id"], "시각": when(ev["시각"]), "종류": ev["종류"], "설명": ev.get("설명", "")}
         kind = KIND_MORNING.get(ev["type"], ev["type"])
+        if kind == "판매":
+            return {"id": ev.get("id", ""), "시각": when(ev["at"]), "종류": kind, "설명": ev.get("note") or "하루 판매"}
         what = {"사용": f"원판 {ev.get('quantity_sheets', 0):g}장 사용", "입고": f"{ev.get('quantity_sheets', 0):g}장 입고",
                 "발주 확인": f"기존 발주 {ev.get('quantity_sheets', 0):g}장 (입고 예정)", "아침 점검": "아침 재고 점검"}[kind]
         return {"id": ev.get("id", ""), "시각": when(ev["at"]), "종류": kind, "설명": ev.get("note") or what}
@@ -114,12 +124,13 @@ class Session:
                       [p for p in self.w.pos.values() if p["두께"] == th and not p["받음"]], self.w.memory.get(th))
                      for th in self.w.sheets]
         else:
-            views = [(self.m.size, self.m.view(self.now), self.m.on_hand,
-                      [p for p in self.m.pos.values() if not p["받음"]], self.m.memory)]
+            views = [(m.size, m.view(self.now), m.on_hand, [p for p in m.pos.values() if not p["받음"]], m.memory)
+                     for m in self.mornings()]
+        units = {m.size: m.unit for m in self.mornings()} if self.scenario != "한주" else {}
         cards = []
         for name, v, on_hand, incoming, mem in views:
             cards.append({
-                "원판": name, "단계": v["단계"], "신호": v["신호"], "조치": v["조치"], "현재고": on_hand,
+                "원판": name, "단위": units.get(name, "장"), "단계": v["단계"], "신호": v["신호"], "조치": v["조치"], "현재고": on_hand,
                 "하루_사용": v["하루_사용"], "가용": v["가용"], "소진까지_일": v["소진까지_일"],
                 "주문_보정": v["주문_보정"]["뺄_장"], "주문별_원판": v.get("주문별_원판", {}),
                 "입고_예정": [{"수량": p["수량"], "도착": when(p["도착"])} for p in incoming],
@@ -127,16 +138,21 @@ class Session:
             })
         return cards
 
+    def mornings(self) -> list:
+        """아침 점검 엔진(품목마다 하나): 유리 아침 점검은 1개, 매장은 품목 수만큼."""
+        return list(self.st.items.values()) if hasattr(self, "st") else [self.m]
+
     # ---- 승인 (작업 스레드에서 불림 → 화면 답을 기다림) -----------------------------------
     def decide(self, ev: dict, req: dict) -> bool:
         args = req["args"]
-        th = float(args.get("thickness") or (next(iter(self.w.sheets)) if self.scenario == "한주" else self.m.item["thickness_mm"]))
-        sups = self.w.suppliers(th) if self.scenario == "한주" else self.m.suppliers
+        m = self.st.items[ev["item"]] if hasattr(self, "st") else getattr(self, "m", None)
+        th = float(args.get("thickness") or (next(iter(self.w.sheets)) if self.scenario == "한주" else m.item.get("thickness_mm", 0)))
+        sups = self.w.suppliers(th) if self.scenario == "한주" else m.suppliers
         sp = next((s for s in sups if s.name == args.get("supplier") or s.id == args.get("supplier")), None)
         qty = int(args.get("quantity", 0))
         plan = None
         try:
-            v = self.w.view(th, self.at(ev)) if self.scenario == "한주" else self.m.view(self.at(ev))
+            v = self.w.view(th, self.at(ev)) if self.scenario == "한주" else m.view(self.at(ev))
             plan = {"후보": v["발주안"], "추천_이유": (v["추천"] or {}).get("이유")}
         except Exception:
             pass
@@ -146,7 +162,8 @@ class Session:
             "단가": sp.unit_price if sp else None, "금액": qty * sp.unit_price if sp else None,
             "금액_표시": pl.won(qty * sp.unit_price) if sp else "", "납기_일": sp.lead_days if sp else None,
             "도착": pl.arrival(self.at(ev), sp.lead_days) if sp else "", "사유": args.get("reason", ""),
-            "발주안": plan, "원판": self.w.label(th) if self.scenario == "한주" else self.m.size,
+            "발주안": plan, "원판": self.w.label(th) if self.scenario == "한주" else m.size,
+            "단위": "장" if self.scenario == "한주" else m.unit,
         }
         self.gauges = self.snapshot()
         self.answered.wait()
@@ -162,6 +179,8 @@ class Session:
         with tracing_scope(self.tr):
             if self.scenario == "한주":
                 rec = week.run_event(self.w, ev, self.model, self.decide, self.tr)
+            elif hasattr(self, "st"):
+                rec = store.apply(self.st, ev, self.model, self.decide, self.tr)
             else:
                 rec = morning.apply(self.m, ev, self.model, self.decide, self.tr)
         self.timeline.append(self.entry(head, ev, rec))
@@ -174,17 +193,22 @@ class Session:
     def entry(self, head: dict, ev: dict, rec: dict | None) -> dict:
         e = {**head, "깨움": False, "신호": "", "판정": "", "최종": "", "승인": [], "행동": [], "입고": [], "링크": []}
         if rec is None:          # 아침 점검 시연의 재고 변화
-            e["최종"] = f"재고 반영 — 현재고 {self.m.on_hand:g}장"
+            e["최종"] = "재고 반영 — 현재고 " + ", ".join(
+                (f"{m.size} " if len(self.mornings()) > 1 else "") + f"{m.on_hand:g}{m.unit}" for m in self.mornings())
             return e
         e["최종"] = rec.get("최종", "")
-        e["승인"] = [{"결정": a["결정"], "공급처": a["인자"].get("supplier"), "수량": a["인자"].get("quantity")}
+        e["승인"] = [{"결정": a["결정"], "공급처": a["인자"].get("supplier"), "수량": a["인자"].get("quantity"), "단위": a.get("단위", "장")}
                      for a in rec.get("승인", [])]
         e["행동"] = [{k: v for k, v in a.items() if k in ("행동", "공급처", "수량", "금액", "사유", "두께")} for a in rec.get("행동", [])]
         e["입고"] = rec.get("입고", [])
         e["링크"] = (rec.get("LangSmith") or {}).get("링크", [])
         e["도구"] = [x.get("도구") or x.get("name") for x in rec.get("도구", []) if isinstance(x, dict)][:12]
         g = rec.get("관문") or {}
-        if self.scenario == "한주":
+        if hasattr(self, "st"):          # 매장: 품목마다 관문 → 가장 나쁜 것으로 표시, 하나라도 깨우면 깨움
+            w = store.worst(rec)
+            e["신호"], e["깨움"] = w["신호"], any(x["깨움"] for x in g.values())
+            e["판정"] = " · ".join(f"{' '.join(n.split(' ')[:2])} {x['판정']}" for n, x in g.items())
+        elif self.scenario == "한주":
             gs = list(g.values())
             if gs:
                 worst = max(gs, key=lambda x: ol.STAGES.index(x["단계"]))
@@ -269,7 +293,7 @@ class Session:
         return {
             "시연": self.scenario, "시연_이름": self.info["이름"], "설명": self.title, "올리기": self.info["올리기"],
             "성향": self.profile["성향"], "성향_설명": self.profile.get("설명", ""), "카드": card(self.profile),
-            "대상": self.profile.get("대상", ""), "목표": self.profile.get("목표", ""),
+            "대상": self.profile.get("대상", ""), "목표": self.profile.get("목표", ""), "말": self.words, "소개": self.intro,
             "모델": self.model_name or "대본", "기록": self.tr.on, "기록_프로젝트": self.tr.project if self.tr.on else None,
             "지금": when(self.now), "진행": self.i, "전체": len(self.events), "다음": nxt,
             "처리중": self.busy, "오류": self.error, "승인_대기": self.pending,

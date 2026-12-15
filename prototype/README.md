@@ -36,6 +36,7 @@ python run.py --scenario 아침점검4일 --compare       # + D4: D3 발주 거�
 python run.py --scenario 아침점검 --usage-log 작업기록.csv [--machine 기계]   # 하루 사용량을 작업 기록(①)에서 계산
 python run.py --scenario 한주 --profile 절약형       # 주문 흐름 + 아침 점검 통합 (한 재고, 한 주)
 python run.py --scenario 한주 --compare             # 같은 한 주를 절약형·안정형으로 나란히
+python run.py --scenario 매장 --compare             # 서브 시연(가상): 아이스크림 가게 재료 2개 — scenario_store.json, agent/store.py
 python tests/test_scenario.py                        # 시험 (대본 모델 시나리오 + 사용량 + 아침 점검 + 발주안 + 주문서 읽기 + 한 주 통합 + 예측 오차)
 python tests/test_scenario.py --model haiku   # 진짜 LLM이 대본과 같은 결과인지 항목별 비교
 ```

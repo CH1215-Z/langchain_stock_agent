@@ -10,6 +10,7 @@
     python run.py --scenario 아침점검 --usage-log 작업기록.csv   # 하루 사용량을 작업 기록(①)에서 계산
     python run.py --scenario 한주 --profile 절약형      # 주문 흐름 + 아침 점검 통합 (한 재고, 한 주)
     python run.py --scenario 한주 --compare             # 같은 한 주를 성향별로 나란히
+    python run.py --scenario 매장 --compare             # 서브 시연(가상): 아이스크림 가게 재료 2개, 같은 엔진
 
 LANGSMITH_TRACING=true, LANGSMITH_API_KEY 를 두면 LangSmith 에도 같은 실행이 남는다.
 """
@@ -27,7 +28,7 @@ from pathlib import Path
 from langchain_core.tracers.context import collect_runs
 from langgraph.types import Command
 
-from agent import morning, shop, usage, week
+from agent import morning, shop, store, usage, week
 from agent.console import Tracing, setup_console, tracing_scope
 from agent.build import Run, build, card, note_decision
 from agent.trace import trace_of
@@ -36,7 +37,8 @@ ROOT = Path(__file__).resolve().parent
 KST = ZoneInfo("Asia/Seoul")
 SCENARIOS = {"아침점검": ROOT.parent / "demo" / "morning_check" / "scenario_input.json",
              "아침점검4일": ROOT / "scenario_morning_4days.json",
-             "한주": ROOT / "scenario_week.json"}
+             "한주": ROOT / "scenario_week.json",
+             "매장": ROOT / "scenario_store.json"}
 
 try:  # .env 가 있으면 키를 읽음 (prototype 폴더 또는 저장소 루트). 이미 설정된 환경 변수는 덮어쓰지 않음
     from dotenv import load_dotenv
@@ -198,6 +200,46 @@ def run_morning(spec: dict, a, model, profile: dict, tr: Tracing):
     return results
 
 
+def run_store(spec: dict, a, model, profile: dict, tr):
+    """서브 시연 — 매장: 품목마다 아침 점검 (--compare 면 성향별로)."""
+    def decide(check, req):
+        if a.ask:
+            ans = input(f"\n승인 요청({check['item']}): {req['name']} {json.dumps(req['args'], ensure_ascii=False)}\n승인할까요? [y/N] ")
+            return ans.strip().lower() in ("y", "yes", "ㅇ", "예")
+        return check["승인"] == "승인"
+
+    targets = [load_profile(str(f.name)) for f in profiles().values()] if a.compare else [profile]
+    (ROOT / "runs").mkdir(exist_ok=True)
+    results = {}
+    for prof in targets:
+        name = prof.get("성향", prof["선호"]).replace(" ", "")
+        print("\n" + card({**prof, **spec.get("사용자", {})}))
+        recs = store.replay(spec, prof, model, ROOT / "output", decide, tr)
+        log = ROOT / "runs" / f"trace_매장_{name}.jsonl"
+        log.write_text("".join(json.dumps(r, ensure_ascii=False, default=str) + "\n" for r in recs), "utf-8")
+        for r in recs:
+            for sub in r["품목별"]:
+                print(morning_line(sub).replace(f"{sub['이벤트']['id']} ", f"{sub['이벤트']['id']} [{sub['관문']['원판']}] ", 1))
+        print(f"기록: {log.relative_to(ROOT)}")
+        results[name] = recs
+    if a.compare:
+        names = list(results)
+        print("\n같은 4일, 성향만 다름 — " + " · ".join(i["name"] for i in spec["품목"]))
+        print("점검 | 품목 | " + " | ".join(names))
+        for i, r0 in enumerate(results[names[0]]):
+            for j, sub0 in enumerate(r0["품목별"]):
+                cells = []
+                for n in names:
+                    sub = results[n][i]["품목별"][j]
+                    g = sub["관문"]
+                    act = next((x for x in sub["행동"] if x["행동"] == "발주 요청 보냄"), None)
+                    no = any(x["결정"] == "거절" for x in sub["승인"])
+                    cells.append(f"{g['신호']} {g['단계']}" + (f" → {act['공급처']} {act['수량']}{g['단위']} {act['금액']:,}원" if act
+                                                                else " → 거절" if no else ""))
+                print(f"{r0['이벤트']['id']} | {sub0['관문']['원판']} | " + " | ".join(cells))
+    return results
+
+
 def week_line(r: dict) -> str:
     ev = r["이벤트"]
     head = f"{ev['id']:<4} {ev['시각'][5:16].replace('T', ' ')} {ev['종류']:<5} {ev.get('설명', ''):<22}"
@@ -274,7 +316,7 @@ def main():
     ap.add_argument("--model", help="haiku (개발), sonnet (최종 비교만), 대본 (오프라인), 또는 전체 이름 anthropic:claude-haiku-5-5. "
                                     "없으면 .env 의 AGENT_MODEL (python setup_keys.py 로 정함), 그것도 없으면 대본")
     ap.add_argument("--profile", default="절약형", help="성향 이름(절약형, 안정형) 또는 파일 이름. 기본 절약형 (A 확정 ③)")
-    ap.add_argument("--scenario", default="scenario.json", help="파일 경로, 또는 '아침점검'(B의 3일 시연), '아침점검4일'(+D4), '한주'")
+    ap.add_argument("--scenario", default="scenario.json", help="파일 경로, 또는 '아침점검'(B의 3일 시연), '아침점검4일'(+D4), '한주', '매장'(서브 시연)")
     ap.add_argument("--compare", action="store_true", help="아침 점검을 성향별로 돌려 나란히 비교")
     ap.add_argument("--usage-log", help="아침 점검: 하루 사용량을 이 작업 기록(csv/xlsx)에서 계산 (없으면 시연 입력의 과거 사용량)")
     ap.add_argument("--machine", help="--usage-log 에서 이 기계만 (다른 공장 기계가 섞인 기록일 때)")
@@ -311,6 +353,10 @@ def main():
     print(tr.note())
     if week.is_week_spec(events):
         run_week(events, a, model, profile, tr)
+        tr.flush()
+        return
+    if store.is_store_spec(events):
+        run_store(events, a, model, profile, tr)
         tr.flush()
         return
     if morning.is_morning_spec(events):

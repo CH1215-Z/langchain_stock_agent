@@ -19,19 +19,19 @@ from . import outlook as ol
 from .console import tracing_scope
 from .trace import trace_of
 
-SYSTEM = """당신은 유리 공장 현장 반장의 개인 비서입니다.
+SYSTEM = """당신은 {업종} {호칭}의 개인 비서입니다.
 사용자: {대상}
-반장 성향: {성향} — 재고 여유 {여유_일}일, 공급처는 {공급처_선호} 우선
+{부름} 성향: {성향} — 재고 여유 {여유_일}일, 공급처는 {공급처_선호} 우선
 
-매일 아침 재고 점검에서 원판이 곧 떨어질 것 같을 때만 깨워집니다. 다음 순서로 일합니다.
+매일 아침 재고 점검에서 {품목}이 곧 떨어질 것 같을 때만 깨워집니다. 다음 순서로 일합니다.
 1. check_outlook 으로 재고 전망(소진까지 남은 날, 공급처별 마감·단가, 신호등 단계)을 확인합니다.
 2. plan_purchase 로 발주안(공급처별 수량·도착·금액, 추천과 이유)을 봅니다.
-3. request_purchase 로 발주를 요청합니다(반장 승인 후 실행). 공급처와 수량은 plan_purchase 의 '추천' 그대로 씁니다.
+3. request_purchase 로 발주를 요청합니다({부름} 승인 후 실행). 공급처와 수량은 plan_purchase 의 '추천' 그대로 씁니다.
    reason 에는 하루 사용량, 가용 재고, 소진까지 남은 날, 마감까지 남은 날을 도구 결과의 숫자 그대로 씁니다.
    단계가 '바닥'이면 check_outlook 의 '조치'(작업 계획 조정 필요)를 reason 과 마지막 답에 그대로 씁니다.
 4. 발주가 거절되면 다시 요청하지 말고 record_hold 로 보류 사유를 남깁니다.
 이유는 지어내지 않습니다: 공급처를 고른 이유는 plan_purchase '추천'의 이유, 다른 곳을 안 고른 이유는 후보의 '안_고른_이유'만 씁니다. 금액은 '금액_표시' 그대로(예: 1,150,000원) 씁니다.
-마지막 답은 반장에게 보내는 두세 줄 알림입니다. 두 공급처의 마감까지 남은 날과 단가, 추천 이유를 함께 적습니다.
+마지막 답은 {부름}에게 보내는 두세 줄 알림입니다. 두 공급처의 마감까지 남은 날과 단가, 추천 이유를 함께 적습니다.
 추측한 숫자를 쓰지 말고 도구 결과의 숫자만 씁니다."""
 
 
@@ -46,7 +46,10 @@ class Morning:
         h, d = spec["historical_usage"], spec["demo_inputs"]
         self.spec, self.profile, self.out = spec, profile, out
         self.item = spec["item"]
-        self.size = f"{self.item['thickness_mm']:g}T {self.item['width_mm']:g}x{self.item['height_mm']:g}"
+        # 유리 원판은 두께·크기로 부르고, 매장 시연(store.py)은 품목 이름·단위를 준다
+        self.size = self.item.get("name") or f"{self.item['thickness_mm']:g}T {self.item['width_mm']:g}x{self.item['height_mm']:g}"
+        self.unit, self.kind = self.item.get("unit", "장"), self.item.get("kind", "원판")
+        self.words = {"업종": "유리 공장", "호칭": "현장 반장", "품목": "원판", "부름": "반장", **spec.get("말", {})}
         if usage:                           # ① 작업 기록에서 계산한 하루 사용량
             self.daily, self.usage_source = usage["하루_평균"], "작업 기록"
         else:                               # 시연 입력의 과거 사용량
@@ -67,15 +70,16 @@ class Morning:
             p["받음"] = True
 
     def view(self, now: datetime) -> dict:
-        return ol.outlook(self.on_hand, self.daily, self.suppliers, self.profile, self.incoming(now), self.orders, now)
+        p = self.profile if self.unit == "장" else {**self.profile, "단위": self.unit}
+        return ol.outlook(self.on_hand, self.daily, self.suppliers, p, self.incoming(now), self.orders, now)
 
 
 def make_tools(m: Morning, check: dict, now: datetime, actions: list):
     @tool
     def check_outlook() -> str:
-        """오늘 아침 원판 재고 전망: 하루 사용량, 가용 재고, 소진까지 남은 날, 공급처별 마감까지 남은 날·단가, 신호등 단계, 추천 발주."""
+        """오늘 아침 재고 전망: 하루 사용량, 가용 재고, 소진까지 남은 날, 공급처별 마감까지 남은 날·단가, 신호등 단계, 추천 발주."""
         v = m.view(now)
-        return json.dumps({"원판": m.size, "사용량_출처": m.usage_source, **{k: x for k, x in v.items() if k != "발주안"}},
+        return json.dumps({"원판": m.size, "단위": m.unit, "사용량_출처": m.usage_source, **{k: x for k, x in v.items() if k != "발주안"}},
                           ensure_ascii=False)
 
     @tool
@@ -88,7 +92,7 @@ def make_tools(m: Morning, check: dict, now: datetime, actions: list):
 
     @tool
     def request_purchase(supplier: str, quantity: int, reason: str) -> str:
-        """원판 발주 요청서를 공급처로 보낸다(바깥 행동 — 실행 전 반장 승인 필요). supplier=공급처 이름, quantity=장수."""
+        """발주 요청서를 공급처로 보낸다(바깥 행동 — 실행 전 사용자 승인 필요). supplier=공급처 이름, quantity=수량(check_outlook 의 단위)."""
         s = next((x for x in m.suppliers if x.name == supplier or x.id == supplier), None)
         if s is None:
             return f"모르는 공급처: {supplier}. check_outlook 의 공급처 이름을 쓰세요."
@@ -97,8 +101,9 @@ def make_tools(m: Morning, check: dict, now: datetime, actions: list):
         m.pos[pid] = {"수량": float(quantity), "도착": arrive, "받음": False, "출처": "비서 발주"}
         m.out.mkdir(exist_ok=True)
         p = m.out / f"발주요청_{check['id']}_{m.item['id']}.md"
-        p.write_text(f"# 원판 발주 요청\n\n- 원판: {m.size}\n- 공급처: {s.name} (납기 {s.lead_days:g}일, 장당 {s.unit_price:,}원)\n"
-                     f"- 수량: {quantity}장 (약 {quantity * s.unit_price:,}원)\n- 도착 예정: {arrive:%m/%d} 아침 점검 전\n"
+        u = m.unit
+        p.write_text(f"# {m.kind} 발주 요청\n\n- {m.kind}: {m.size}\n- 공급처: {s.name} (납기 {s.lead_days:g}일, {u}당 {s.unit_price:,}원)\n"
+                     f"- 수량: {quantity}{u} (약 {quantity * s.unit_price:,}원)\n- 도착 예정: {arrive:%m/%d} 아침 점검 전\n"
                      f"- 점검: {check['id']} {now:%m/%d %H:%M}\n- 사유: {reason}\n", "utf-8")
         actions.append({"행동": "발주 요청 보냄", "공급처": s.name, "수량": quantity, "금액": quantity * s.unit_price,
                         "파일": f"output/{p.name}"})
@@ -133,13 +138,13 @@ def run_check(m: Morning, check: dict, now: datetime, model, decide, tr=None) ->
 
     actions: list = []
     agent = create_deep_agent(model=model, tools=make_tools(m, check, now, actions),
-                              system_prompt=SYSTEM.format(**{**ol.settings(m.profile), **m.profile}),
+                              system_prompt=SYSTEM.format(**{**ol.settings(m.profile), **m.profile, **m.words}),
                               interrupt_on={"request_purchase": {"allowed_decisions": ["approve", "reject"]}},
                               checkpointer=MemorySaver(), name="glass-morning-check")
-    cfg = {"configurable": {"thread_id": f"{check['id']}-{m.profile.get('성향', '')}"}, "run_name": f"아침 점검 {check['id']}",
+    cfg = {"configurable": {"thread_id": f"{check['id']}-{m.item['id']}-{m.profile.get('성향', '')}"}, "run_name": f"아침 점검 {check['id']}",
            "tags": (tr.tags if tr else lambda *x: ["glass-agent", *x])("아침 점검", v["단계"], m.profile.get("성향", "")),
            "metadata": (tr.metadata if tr else dict)(check=check, gate=why, 성향=m.profile.get("성향", ""))}
-    msg = (f"[아침 점검 {check['id']} {now:%m/%d %H:%M}] 원판 {m.size} 재고 전망이 '{v['단계']}' 단계입니다 "
+    msg = (f"[아침 점검 {check['id']} {now:%m/%d %H:%M}] {m.kind} {m.size} 재고 전망이 '{v['단계']}' 단계입니다 "
            f"(관문: {why}). 확인하고 필요하면 발주를 요청해 주세요.")
     with collect_runs() as runs:
         result = agent.invoke({"messages": [{"role": "user", "content": msg}]}, cfg)
@@ -151,7 +156,7 @@ def run_check(m: Morning, check: dict, now: datetime, model, decide, tr=None) ->
                 decision = "승인" if ok else "거절"
                 rec["승인"].append({"요청": a["name"], "인자": a["args"], "결정": decision})
                 decisions.append({"type": "approve"} if ok else
-                                 {"type": "reject", "message": "반장이 발주를 거절함. 다시 요청하지 말고 보류 사유를 기록할 것."})
+                                 {"type": "reject", "message": f"{m.words['부름']}이 발주를 거절함. 다시 요청하지 말고 보류 사유를 기록할 것."})
             result = agent.invoke(Command(resume={"decisions": decisions}), cfg)
     ids = [str(r.id) for r in runs.traced_runs if r.name == cfg["run_name"]]   # 이벤트 단위 실행만 (승인 전·후 각 1건)
     rec["LangSmith"] = {"프로젝트": tr.project if tr and tr.on else None, "실행": ids, "링크": tr.links(ids) if tr else []}

@@ -22,15 +22,15 @@ def play(s, reject=()):
 def test_week_screen_matches_cli():
     tl = play(app.Session("한주", "절약형", "대본"), reject={"W5"})
     assert tl["W3"]["깨움"] is False and "중복" in tl["W3"]["최종"]          # 같은 주문 다시 저장 → 조용히
-    assert tl["W5"]["승인"] == [{"결정": "거절", "공급처": "일반 납품처", "수량": 25}]
+    assert tl["W5"]["승인"] == [{"결정": "거절", "공급처": "일반 납품처", "수량": 25, "단위": "장"}]
     assert tl["W6"]["승인"] == [] and "거절 후 같은 단계" in tl["W6"]["판정"]   # 거절 후 같은 단계 → 다시 안 물음
-    assert tl["W7"]["승인"] == [{"결정": "승인", "공급처": "긴급 납품처", "수량": 33}]
+    assert tl["W7"]["승인"] == [{"결정": "승인", "공급처": "긴급 납품처", "수량": 33, "단위": "장"}]
 
 
 def test_morning_screen_matches_cli():
     tl = play(app.Session("아침점검4일", "절약형", "대본"), reject={"D3"})
     assert tl["D3"]["승인"][0]["수량"] == 29 and tl["D3"]["승인"][0]["결정"] == "거절"
-    assert tl["D4"]["승인"] == [{"결정": "승인", "공급처": "긴급 납품처", "수량": 23}]
+    assert tl["D4"]["승인"] == [{"결정": "승인", "공급처": "긴급 납품처", "수량": 23, "단위": "장"}]
 
 
 def test_upload_order():

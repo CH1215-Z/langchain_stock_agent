@@ -57,7 +57,7 @@ def won(n: float) -> str:
     return f"{int(round(n)):,}원"
 
 
-def not_chosen(s: Supplier, pick: Supplier, prefer: str, stage: str | None, left: float | None = None) -> str:
+def not_chosen(s: Supplier, pick: Supplier, prefer: str, stage: str | None, left: float | None = None, unit: str = "장") -> str:
     """추천하지 않은 공급처를 왜 안 골랐는지 (LLM 이 이유를 지어내지 않게 코드가 씀)."""
     if stage == "바닥":
         return f"{pick.name}보다 늦게 옴 (바닥이라 가장 빨리 오는 곳)"
@@ -65,9 +65,9 @@ def not_chosen(s: Supplier, pick: Supplier, prefer: str, stage: str | None, left
         return f"발주 마감이 지남 (마감까지 {left:.2f}일)"
     cheaper = s.unit_price < pick.unit_price
     if prefer == "싼 곳" and not cheaper:
-        return f"장당 {s.unit_price - pick.unit_price:,}원 더 비쌈 (싼 곳 우선 성향)"
+        return f"{unit}당 {s.unit_price - pick.unit_price:,}원 더 비쌈 (싼 곳 우선 성향)"
     if prefer != "싼 곳" and cheaper:
-        return (f"장당 {pick.unit_price - s.unit_price:,}원 싸지만 {s.lead_days - pick.lead_days:g}일 늦게 옴 "
+        return (f"{unit}당 {pick.unit_price - s.unit_price:,}원 싸지만 {s.lead_days - pick.lead_days:g}일 늦게 옴 "
                 f"(빠른 곳 우선 성향)")
     return f"추천({pick.name})과 다른 곳"
 
@@ -94,7 +94,7 @@ def for_outlook(daily: float, available: float, days_left: float, suppliers: lis
                      "금액_표시": won(qty * s.unit_price), "추천": s.id == pick.id,
                      "근거": f"(납기 {s.lead_days:g} + 여유 {safety:g} + 보충 {refill:g}일) × {daily:.3f} − 가용 {available:.2f}"})
         if s.id != pick.id:
-            rows[-1]["안_고른_이유"] = not_chosen(s, pick, p["공급처_선호"], stage, left)
+            rows[-1]["안_고른_이유"] = not_chosen(s, pick, p["공급처_선호"], stage, left, p.get("단위", "장"))
     return {"후보": rows, "추천": next(r for r in rows if r["추천"]), "추천_이유": why}
 
 

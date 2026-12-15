@@ -12,7 +12,7 @@
     <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="6" width="26" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M3 20h26" stroke="currentColor" stroke-width="2.5"/><rect x="7" y="21.5" width="8" height="3" fill="currentColor"/></svg>
     <div>
       <h1>떨어지기 전에</h1>
-      <p class="sub">원판 재고 비서 · 반장 화면</p>
+      <p class="sub"><span data-w="품목">원판</span> 재고 비서 · <span data-w="호칭">반장</span> 화면</p>
     </div>
   </div>
   <div class="now" aria-live="polite"><span class="now-label">시연 시각</span><strong id="now">-</strong></div>
@@ -50,7 +50,7 @@
   <!-- 재고 전망: 자세히 -->
   <section class="page" data-page="재고" aria-labelledby="h-stock" hidden>
     <h2 id="h-stock">재고 전망</h2>
-    <p class="hint">남은 장수와 하루 사용량으로 며칠 뒤 떨어지는지, 공급처마다 언제까지 주문해야 하는지 비서가 계산합니다.</p>
+    <p class="hint">남은 수량과 하루 사용량으로 며칠 뒤 떨어지는지, 공급처마다 언제까지 주문해야 하는지 비서가 계산합니다.</p>
     <div id="stock" class="stock-grid"></div>
   </section>
 
@@ -73,7 +73,7 @@
   <!-- 발주 -->
   <section class="page" data-page="발주" aria-labelledby="h-buy" hidden>
     <h2 id="h-buy">발주</h2>
-    <p class="hint">비서는 반장님이 승인한 발주만 공급처로 보냅니다. 거절한 건은 보류로 남고, 더 나빠질 때만 다시 묻습니다.</p>
+    <p class="hint">비서는 <span data-w="호칭">반장</span>님이 승인한 발주만 공급처로 보냅니다. 거절한 건은 보류로 남고, 더 나빠질 때만 다시 묻습니다.</p>
     <h3>승인·거절 이력</h3>
     <ul id="decisions" class="file-list"></ul>
     <h3>발주 요청서</h3>
@@ -90,10 +90,10 @@
   <!-- 이 비서는: 소개 + 설정 -->
   <section class="page" data-page="소개" aria-labelledby="h-about" hidden>
     <div class="value card">
-      <div>
+      <div id="intro">
         <h2 id="h-about">반장님이 매일 하던 계산을 비서가 대신합니다</h2>
         <ul class="saves">
-          <li><b>아침마다 원판 세기</b> — 남은 장수와 하루 사용량으로 며칠 뒤 떨어지는지 계산</li>
+          <li><b>아침마다 원판 세기</b> — 남은 수량과 하루 사용량으로 며칠 뒤 떨어지는지 계산</li>
           <li><b>주문서마다 원판 어림</b> — 필요한 원판 수를 재고에 바로 반영 (중복·수정본도 대조)</li>
           <li><b>공급처 마감 따지기</b> — 어디에 언제까지 몇 장 주문해야 하는지, 가격과 도착일까지 정리</li>
         </ul>
@@ -101,13 +101,13 @@
       </div>
       <dl class="tally" id="tally" aria-label="지금까지 비서가 한 일"></dl>
     </div>
-    <section class="profile-strip" id="profile-strip" aria-label="반장 정보"></section>
+    <section class="profile-strip" id="profile-strip" aria-label="사용자 정보"></section>
     <h3>시연 바꾸기</h3>
     <form class="setup card" id="setup">
       <label>시연
         <select id="scenario" name="시연"></select>
       </label>
-      <fieldset class="seg" id="profiles"><legend>반장 성향</legend></fieldset>
+      <fieldset class="seg" id="profiles"><legend>성향</legend></fieldset>
       <label>AI
         <select id="model" name="모델"></select>
       </label>
