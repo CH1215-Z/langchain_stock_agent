@@ -143,4 +143,7 @@ if __name__ == "__main__":
     import test_forecast                                                                # 사용량 예측 오차
     for t in test_forecast.TESTS:
         t()
+    import test_app                                                                     # 반장 화면 (app.py)
+    for t in test_app.TESTS:
+        t()
     print("ok")

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>떨어지기 전에 — 반장 화면</title>
+<link rel="stylesheet" href="/web/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="6" width="26" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M3 20h26" stroke="currentColor" stroke-width="2.5"/><rect x="7" y="21.5" width="8" height="3" fill="currentColor"/></svg>
+    <div>
+      <h1>떨어지기 전에</h1>
+      <p class="sub">원판 재고 비서 · 반장 화면</p>
+    </div>
+  </div>
+  <div class="now" aria-live="polite"><span class="now-label">시연 시각</span><strong id="now">-</strong></div>
+  <form class="setup" id="setup">
+    <label>시연
+      <select id="scenario" name="시연"></select>
+    </label>
+    <fieldset class="seg" id="profiles"><legend>반장 성향</legend></fieldset>
+    <label>AI
+      <select id="model" name="모델"></select>
+    </label>
+  </form>
+</header>
+
+<main>
+  <section class="value card" aria-labelledby="value-h">
+    <div class="value-main">
+      <h2 id="value-h">반장님이 매일 하던 계산을 비서가 대신합니다</h2>
+      <ul class="saves">
+        <li><b>아침마다 원판 세기</b> — 남은 장수와 하루 사용량으로 며칠 뒤 떨어지는지 계산</li>
+        <li><b>주문서마다 원판 어림</b> — 주문이 오면 필요한 원판 수를 재고에 바로 반영, 중복·수정본은 알아서 대조</li>
+        <li><b>공급처 마감 따지기</b> — 어디에 언제까지 몇 장 주문해야 하는지, 가격과 도착일까지 정리</li>
+      </ul>
+      <p class="you">반장님이 할 일은 <b>알림이 왔을 때 승인 또는 거절 한 번</b>. 알릴 일이 없으면 비서는 부르지 않습니다.</p>
+    </div>
+    <dl class="tally" id="tally" aria-label="지금까지 비서가 한 일"></dl>
+  </section>
+  <section class="profile-strip" id="profile-strip" aria-label="반장 정보"></section>
+
+  <section class="stock" aria-labelledby="stock-h">
+    <h2 id="stock-h">원판 재고</h2>
+    <div id="stock" class="stock-grid"></div>
+  </section>
+
+  <div class="cols">
+    <section class="todo" aria-labelledby="todo-h">
+      <h2 id="todo-h">지금 할 일</h2>
+      <div id="todo" aria-live="polite"></div>
+
+      <div class="controls">
+        <button id="next" class="btn primary" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l8 7-8 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>다음 일</span>
+        </button>
+        <button id="runall" class="btn" type="button">끝까지 진행</button>
+        <button id="restart" class="btn ghost" type="button">처음부터</button>
+        <p class="next-hint" id="next-hint"></p>
+      </div>
+
+      <div id="upload-box" class="upload" hidden>
+        <h3>주문서 올리기</h3>
+        <label class="drop" id="drop" tabindex="0">
+          <input type="file" id="file" accept=".csv,.xlsx">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>주문서 변환기에서 만든 <b>csv · xlsx</b>를 끌어 놓거나 눌러서 고르세요</span>
+        </label>
+        <p class="hint">올린 주문은 지금 시각에 도착한 것으로 처리합니다. 중복이면 조용히 넘어가고, 원판이 모자라면 발주 승인을 묻습니다.</p>
+      </div>
+
+      <div class="files">
+        <h3>바로 쓸 결과물</h3>
+        <ul id="files" class="file-list"><li class="empty">아직 없음</li></ul>
+      </div>
+    </section>
+
+    <section class="log" aria-labelledby="log-h">
+      <h2 id="log-h">비서 기록</h2>
+      <p class="hint">위가 최근. 알릴 일이 없으면 비서는 조용히 넘어가고, 그 이유만 남깁니다.</p>
+      <ol id="timeline" class="timeline"></ol>
+    </section>
+  </div>
+</main>
+
+<dialog id="viewer" aria-labelledby="viewer-h">
+  <div class="viewer-head">
+    <h2 id="viewer-h">문서</h2>
+    <div>
+      <a id="viewer-dl" class="btn ghost small" download>내려받기</a>
+      <button class="btn ghost small" type="button" id="viewer-close">닫기</button>
+    </div>
+  </div>
+  <div id="viewer-body" class="doc"></div>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="/web/app.js"></script>
+</body>
+</html>

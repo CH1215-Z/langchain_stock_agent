@@ -1,0 +1,258 @@
+// 반장 화면: /api/state 를 주기적으로 읽어 그린다. 계산·판단은 모두 서버(agent/)가 하고, 여기서는 보여 주고 승인만 보낸다.
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const won = (n) => (n == null ? "" : Number(n).toLocaleString("ko-KR") + "원");
+const plain = (t) => String(t ?? "").replace(/침묵/g, "알림 없음");   // 화면에서는 쉬운 말로 (기록 jsonl 은 그대로)
+const days = (n) => (Math.round(n * 10) / 10).toFixed(1);
+const STAGE = { "충분": "충분", "곧 주문": "곧", "지금 주문": "지금", "바닥": "바닥" };
+const STAGE_WORD = { "충분": "넉넉함", "곧 주문": "곧 주문", "지금 주문": "지금 주문", "바닥": "이미 늦음" };
+let state = null, timer = null, opts = null;
+
+async function api(path, body, raw) {
+  const r = await fetch(path, body === undefined ? {} : { method: "POST", body: raw ? body : JSON.stringify(body),
+    headers: raw ? {} : { "Content-Type": "application/json" } });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j["오류"]) throw new Error(j["오류"] || `서버 응답 ${r.status}`);
+  return j;
+}
+function toast(msg, err) {
+  const t = $("toast");
+  t.textContent = msg; t.className = "toast" + (err ? " err" : ""); t.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), err ? 6000 : 2500);
+}
+
+// ---------- 위 막대 ----------
+async function setup() {
+  opts = await api("/api/options");
+  $("scenario").innerHTML = opts["시연"].map((s) => `<option value="${esc(s["값"])}">${esc(s["이름"])}</option>`).join("");
+  $("profiles").innerHTML = '<legend>반장 성향</legend>' + opts["성향"].map((p) =>
+    `<label title="${esc(p["설명"])}"><input type="radio" name="성향" value="${esc(p["값"])}"><span>${esc(p["값"])}</span></label>`).join("");
+  $("model").innerHTML = opts["모델"].map((m) => {
+    const off = m["값"] !== "대본" && !opts["키"];
+    return `<option value="${esc(m["값"])}" ${off ? "disabled" : ""}>${esc(m["값"] === "대본" ? "대본 (연습용)" : m["값"] === "haiku" ? "Claude Haiku" : "Claude Sonnet")}${off ? " — 키 없음" : ""}</option>`;
+  }).join("");
+  $("setup").addEventListener("change", restart);
+}
+function syncSetup(s) {
+  $("scenario").value = s["시연"];
+  document.querySelectorAll('#profiles input').forEach((i) => (i.checked = i.value === s["성향"]));
+  const m = s["모델"].includes("haiku") ? "haiku" : s["모델"].includes("sonnet") ? "sonnet" : "대본";
+  $("model").value = m;
+}
+async function restart() {
+  const f = new FormData($("setup"));
+  try {
+    await api("/api/start", { "시연": f.get("시연"), "성향": f.get("성향"), "모델": f.get("모델") });
+    toast("처음부터 다시 시작했습니다.");
+  } catch (e) { toast(e.message, true); }
+  poll();
+}
+
+// ---------- 재고 카드 ----------
+function axis(c) {
+  const end = c["소진까지_일"];
+  const sups = c["공급처"];
+  const max = Math.max(7, end * 1.15, ...sups.map((s) => s["마감까지_일"] + 0.5));
+  const pos = (d) => `${Math.min(100, Math.max(0, (d / max) * 100))}%`;
+  const marks = sups.map((s, i) => {
+    const late = s["마감까지_일"] < 0;
+    const short = s["이름"].split(" ")[0];
+    return `<span class="mark bottom ${late ? "late" : ""}" style="left:${pos(Math.max(0, s["마감까지_일"]))};bottom:${-2 - i * 17}px"><i></i>${esc(short)} 마감${late ? " 지남" : ` ${days(s["마감까지_일"])}일`}</span>`;
+  }).join("");
+  return `<div class="axis" style="margin-bottom:${(sups.length - 1) * 17}px" role="img" aria-label="오늘부터 원판이 떨어질 때까지 ${days(end)}일, 공급처별 발주 마감 표시">
+    <div class="track"><div class="fill" style="width:${pos(end)}"></div></div>
+    <span class="mark" style="left:0"><i></i></span>
+    <span class="mark end" style="left:${pos(end)}">떨어짐 ${days(end)}일<i></i></span>${marks}</div>`;
+}
+function stockCard(c) {
+  const k = STAGE[c["단계"]];
+  const incoming = c["입고_예정"].map((p) => `${p["수량"]}장 ${p["도착"]}`).join(", ");
+  const orders = Object.entries(c["주문별_원판"] || {}).map(([o, n]) => `${o} ${n}장`).join(", ");
+  const rows = c["공급처"].map((s) => `<tr><td>${esc(s["이름"])}</td><td class="n">${s["납기_일"]}일</td><td class="n">${won(s["단가"])}</td>
+      <td class="n ${s["마감_지남"] ? "late-text" : ""}">${s["마감_지남"] ? "지남 (" + days(s["마감까지_일"]) + "일)" : days(s["마감까지_일"]) + "일 남음"}</td></tr>`).join("");
+  return `<article class="card sheet s-${k}">
+    <div class="sheet-head"><span class="sheet-name">${esc(c["원판"])}</span>
+      <span class="stage ${k}"><span class="dot" aria-hidden="true"></span>${esc(STAGE_WORD[c["단계"]])}</span></div>
+    <div class="big"><strong>${days(c["소진까지_일"])}</strong><span>일 뒤 떨어짐</span></div>
+    <ul class="facts">
+      <li>현재고 <b>${c["현재고"]}장</b></li><li>하루 <b>${days(c["하루_사용"])}장</b> 사용</li>
+      ${incoming ? `<li>입고 예정 <b>${esc(incoming)}</b></li>` : ""}
+      ${c["주문_보정"] ? `<li>진행 중 주문 몫 <b>−${days(c["주문_보정"])}장</b></li>` : ""}
+    </ul>
+    ${c["단계"] !== "충분" ? `<p class="action-line">${esc(c["조치"])}</p>` : ""}
+    ${axis(c)}
+    <table class="sup"><thead><tr><th>공급처</th><th>납기</th><th>장당</th><th>발주 마감</th></tr></thead><tbody>${rows}</tbody></table>
+    ${orders ? `<p class="hint">진행 중 주문이 쓸 원판(어림): ${esc(orders)}</p>` : ""}
+  </article>`;
+}
+
+// ---------- 지금 할 일 ----------
+function askCard(p, s) {
+  const card = s["재고"].find((c) => c["원판"] === p["원판"]) || {};
+  const urgent = ["지금 주문", "바닥"].includes(card["단계"]);
+  const cands = (p["발주안"] && p["발주안"]["후보"]) || [];
+  const alts = cands.map((c) => `<tr class="${c["추천"] ? "pick" : ""}"><td>${esc(c["공급처"])}${c["추천"] ? " (추천)" : ""}</td>
+      <td class="n">${c["수량"]}장</td><td class="n">${esc(c["금액_표시"])}</td><td>${esc(c["도착"])}</td>
+      <td>${esc(c["추천"] ? p["발주안"]["추천_이유"] || "" : c["안_고른_이유"] || "")}</td></tr>`).join("");
+  return `<div class="card ask ${urgent ? "urgent" : ""}">
+    <span class="ask-tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5m0 3h.01M10.3 3.9L2.4 17.5A2 2 0 004.1 20.5h15.8a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      발주 승인 요청 · ${esc(p["이벤트"]["시각"])} ${esc(p["이벤트"]["종류"])}</span>
+    <h3>${esc(p["공급처"])}에 ${esc(p["원판"])} ${p["수량"]}장 발주할까요?</h3>
+    <div class="money">${esc(p["금액_표시"])}</div>
+    <dl><dt>도착</dt><dd>${esc(p["도착"])} (납기 ${p["납기_일"]}일)</dd>
+      <dt>장당</dt><dd>${won(p["단가"])}</dd>
+      <dt>비서 설명</dt><dd>${esc(p["사유"])}</dd></dl>
+    ${alts ? `<table class="alts"><thead><tr><th>공급처</th><th>수량</th><th>금액</th><th>도착</th><th>이유</th></tr></thead><tbody>${alts}</tbody></table>` : ""}
+    <div class="ask-buttons">
+      <button class="btn primary big-btn" type="button" data-decide="1">승인 — 발주 요청 보내기</button>
+      <button class="btn danger big-btn" type="button" data-decide="0">거절 — 보류</button>
+    </div>
+    <p class="ask-note">승인해야만 공급처로 요청서가 나갑니다. 거절하면 같은 단계에서는 다시 묻지 않고, 더 나빠질 때만 다시 알립니다.</p>
+  </div>`;
+}
+function todo(s) {
+  if (s["오류"]) return `<div class="card ask urgent"><span class="ask-tag">문제가 생겼습니다</span><p>${esc(s["오류"])}</p></div>`;
+  if (s["승인_대기"]) return askCard(s["승인_대기"], s);
+  if (s["처리중"]) return `<div class="card working"><div class="spin" aria-hidden="true"></div><div><b>비서가 확인하는 중…</b>
+      <p class="hint">${s["모델"] === "대본" ? "연습용 대본 모델" : "Claude"}가 재고와 주문을 살펴보고 있습니다.</p></div></div>`;
+  const last = s["타임라인"].find((e) => e["깨움"]);
+  const bad = s["재고"].filter((c) => c["단계"] !== "충분");
+  const done = s["진행"] >= s["전체"];
+  const head = bad.length
+    ? `<b>지금 따로 할 일은 없습니다.</b><p class="hint">${bad.map((c) => esc(c["원판"]) + " " + esc(STAGE_WORD[c["단계"]])).join(", ")} — 이미 알렸거나 거절한 단계라 더 나빠질 때만 다시 알립니다.</p>`
+    : `<b>지금 할 일 없음 — 원판이 넉넉합니다.</b><p class="hint">알릴 일이 생기면 여기에 승인 요청이 뜹니다.</p>`;
+  return `<div class="card"><div class="quiet"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div>${done ? "<b>시연이 끝났습니다.</b><p class=\"hint\">'처음부터'로 다시 하거나 성향을 바꿔 비교해 보세요.</p>" : head}</div></div>
+    ${last ? `<div class="msg"><div class="msg-label">비서의 마지막 알림 · ${esc(last["시각"])}</div>${esc(plain(last["최종"]))}</div>` : ""}</div>`;
+}
+
+// ---------- 기록 ----------
+function entry(e) {
+  const kind = e["종류"].split(" ")[0];
+  const stage = Object.keys(STAGE).find((k) => (e["판정"] || "").includes(k));
+  const dot = stage ? `<span class="dot d-${STAGE[stage]}" aria-hidden="true"></span>` : "";
+  const chips = [...e["승인"].map((a) => `<span class="chip ${a["결정"]}">${a["결정"]} · ${esc(a["공급처"])} ${a["수량"]}장</span>`),
+                 ...e["입고"].map((x) => `<span class="chip 입고">${esc(x)}</span>`)].join("");
+  const link = (e["링크"] || [])[0];
+  const verdict = e["깨움"]
+    ? `<div class="ev-verdict woke">${dot}비서가 확인함${e["판정"] ? " — " + esc(plain(e["판정"])) : ""}</div><p class="ev-body">${esc(plain(e["최종"]))}</p>`
+    : `<div class="ev-verdict">${dot}${esc(plain(e["최종"]))}</div>`;
+  return `<li class="ev ${e["깨움"] ? "" : "silent"}">
+    <div class="ev-head"><span class="ev-time">${esc(e["시각"])}</span><span class="ev-kind ${kind}">${esc(e["종류"])}</span><span class="ev-title">${esc(e["설명"])}</span></div>
+    ${verdict}${chips ? `<div class="chips">${chips}</div>` : ""}
+    ${link ? `<a href="${esc(link)}" target="_blank" rel="noopener">실행 기록 보기 (LangSmith)</a>` : ""}</li>`;
+}
+
+// ---------- 그리기 ----------
+function render(s) {
+  state = s;
+  syncSetup(s);
+  $("now").textContent = s["지금"];
+  $("profile-strip").innerHTML = `<span><b>${esc(s["성향"])}</b> · ${esc(s["성향_설명"])}</span>
+    <span class="who">사용자: ${esc(s["대상"])} · 목표: ${esc(s["목표"])}</span>
+    <span class="who">AI: ${esc(s["모델"] === "대본" ? "대본 모델 (연습용)" : s["모델"])}${s["기록"] ? " · LangSmith 기록 켜짐" : ""}</span>`;
+  const tl = s["타임라인"];
+  const calls = tl.filter((e) => e["승인"].length).length + (s["승인_대기"] ? 1 : 0);
+  const quiet = tl.filter((e) => !e["깨움"] && ["아침 점검", "주문"].includes(e["종류"])).length;
+  $("tally").innerHTML = [["처리한 일", tl.length], ["반장을 부른 횟수", calls, "hot"], ["조용히 넘긴 점검·주문", quiet],
+    ["바로 쓸 문서", s["파일"].length]].map(([k, v, c]) => `<div class="${c || ""}"><dt>${k}</dt><dd>${v}</dd></div>`).join("");
+  $("stock").innerHTML = s["재고"].map(stockCard).join("");
+  $("todo").innerHTML = todo(s);
+  const blocked = s["처리중"] || !!s["승인_대기"];
+  const done = s["진행"] >= s["전체"];
+  $("next").disabled = blocked || done;
+  $("runall").disabled = blocked || done;
+  $("next-hint").textContent = done ? `시연 끝 (${s["전체"]}개 일 모두 처리)`
+    : `다음 (${s["진행"] + 1}/${s["전체"]}): ${s["다음"]["시각"]} ${s["다음"]["종류"]} — ${s["다음"]["설명"]}`;
+  $("upload-box").hidden = !s["올리기"];
+  $("timeline").innerHTML = s["타임라인"].length ? s["타임라인"].map(entry).join("")
+    : '<li class="ev silent"><div class="ev-verdict">아직 기록이 없습니다. "다음 일"을 눌러 시간을 진행하세요.</div></li>';
+  $("files").innerHTML = s["파일"].length ? s["파일"].slice().reverse().map((f) =>
+    `<li><span><span class="file-kind">${esc(f["종류"])}</span>${esc(f["이름"])}<span class="file-use">${esc(f["쓰임"])}</span></span>
+      <button class="btn ghost small" type="button" data-view="${esc(f["주소"])}" data-name="${esc(f["이름"])}">보기</button></li>`).join("")
+    : '<li class="empty">아직 없음 — 주문이 오면 작업표, 승인하면 발주 요청서가 생깁니다.</li>';
+}
+async function poll() {
+  clearTimeout(timer);
+  try {
+    const s = await api("/api/state");
+    if (s["시연"]) render(s);
+    timer = setTimeout(poll, s["처리중"] || s["승인_대기"] ? 600 : 2500);
+  } catch (e) {
+    timer = setTimeout(poll, 3000);
+  }
+}
+async function act(path, body) {
+  try { await api(path, body ?? {}); } catch (e) { toast(e.message, true); }
+  poll();
+}
+
+// ---------- 문서 보기 (작업표·발주서 md, csv) ----------
+function inline(t) {
+  return esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/~~(.+?)~~/g, "<s>$1</s>").replace(/`(.+?)`/g, "<code>$1</code>");
+}
+function markdown(md) {
+  const out = []; let table = null, list = false;
+  const flush = () => { if (table) { out.push("<table>" + table.join("") + "</table>"); table = null; } if (list) { out.push("</ul>"); list = false; } };
+  for (const line of md.split(/\r?\n/)) {
+    if (/^\|/.test(line)) {
+      if (/^\|[\s\-|:]+\|$/.test(line)) continue;
+      const cells = line.replace(/^\||\|$/g, "").split("|");
+      const tag = table ? "td" : "th";
+      table = table || [];
+      table.push("<tr>" + cells.map((c) => `<${tag}>${inline(c.trim())}</${tag}>`).join("") + "</tr>");
+      continue;
+    }
+    if (table) flush();
+    let m;
+    if ((m = line.match(/^(#{1,3})\s+(.*)/))) { flush(); out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); }
+    else if ((m = line.match(/^- (.*)/))) { if (!list) { out.push("<ul>"); list = true; } out.push(`<li>${inline(m[1])}</li>`); }
+    else if ((m = line.match(/^> ?(.*)/))) { flush(); out.push(`<blockquote>${inline(m[1])}</blockquote>`); }
+    else if (line.trim()) { flush(); out.push(`<p>${inline(line)}</p>`); }
+    else flush();
+  }
+  flush();
+  return out.join("");
+}
+function csvTable(text) {
+  const rows = text.replace(/^﻿/, "").trim().split(/\r?\n/).map((l) => l.split(","));
+  return "<table>" + rows.map((r, i) => "<tr>" + r.map((c) => `<${i ? "td" : "th"}>${esc(c)}</${i ? "td" : "th"}>`).join("") + "</tr>").join("") + "</table>";
+}
+async function view(url, name) {
+  const text = await (await fetch(url)).text();
+  $("viewer-h").textContent = name;
+  $("viewer-dl").href = url; $("viewer-dl").setAttribute("download", name);
+  $("viewer-body").innerHTML = name.endsWith(".csv") ? csvTable(text) : markdown(text);
+  $("viewer").showModal();
+}
+
+// ---------- 주문서 올리기 ----------
+async function upload(file) {
+  if (!file) return;
+  try {
+    await api("/api/upload?name=" + encodeURIComponent(file.name), file, true);
+    toast(`${file.name} 을(를) 받았습니다. 비서가 확인합니다.`);
+  } catch (e) { toast(e.message, true); }
+  $("file").value = "";
+  poll();
+}
+
+// ---------- 이벤트 ----------
+document.addEventListener("click", (ev) => {
+  const d = ev.target.closest("[data-decide]");
+  if (d) { document.querySelectorAll("[data-decide]").forEach((b) => (b.disabled = true)); return act("/api/decide", { "승인": d.dataset.decide === "1" }); }
+  const v = ev.target.closest("[data-view]");
+  if (v) return view(v.dataset.view, v.dataset.name);
+});
+$("next").addEventListener("click", () => act("/api/next"));
+$("runall").addEventListener("click", () => act("/api/run"));
+$("restart").addEventListener("click", restart);
+$("viewer-close").addEventListener("click", () => $("viewer").close());
+$("file").addEventListener("change", (e) => upload(e.target.files[0]));
+const drop = $("drop");
+drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("file").click(); } });
+["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", (e) => upload(e.dataTransfer.files[0]));
+
+setup().then(poll).catch((e) => toast(e.message, true));

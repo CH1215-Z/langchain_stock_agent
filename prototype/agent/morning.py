@@ -162,28 +162,36 @@ def run_check(m: Morning, check: dict, now: datetime, model, decide, tr=None) ->
     return rec
 
 
+def apply(m: Morning, ev: dict, model, decide, tr=None) -> dict | None:
+    """이벤트 하나를 반영. 아침 점검이면 기록(dict), 재고만 바뀌면 None. (화면 app.py 가 한 단계씩 부름)"""
+    now = t(ev["at"])
+    kind = ev["type"]
+    if kind == "stock_consumed":
+        m.on_hand -= ev["quantity_sheets"]
+    elif kind == "existing_purchase_approved":
+        m.pos[ev["purchase_id"]] = {"수량": float(ev["quantity_sheets"]), "도착": t(ev["expected_at"]),
+                                    "받음": False, "출처": "기존 발주"}
+    elif kind == "purchase_received":
+        m.pos.setdefault(ev["purchase_id"], {"수량": float(ev["quantity_sheets"]), "도착": now, "받음": False, "출처": "기존 발주"})
+        m.receive(ev["purchase_id"])
+    elif kind == "morning_check":
+        return run_check(m, ev, now, model, decide, tr)
+    else:
+        raise ValueError(f"모르는 이벤트 종류: {kind}")
+    return None
+
+
+def events_of(spec: dict) -> list[dict]:
+    return sorted(spec["demo_inputs"]["events"], key=lambda e: e["at"])
+
+
 def replay(spec: dict, profile: dict, model, out: Path, decide, usage: dict | None = None, tr=None) -> list[dict]:
     """시연 이벤트를 시간 순서대로 재생. decide(check, action_request) -> 승인 여부.
     usage = usage.rate_for(...) 결과를 주면 시연 입력의 과거 사용량 대신 그 하루 사용량을 쓴다."""
     with tracing_scope(tr):
         m = Morning(spec, profile, out, usage)
-        recs = []
-        for ev in sorted(spec["demo_inputs"]["events"], key=lambda e: e["at"]):
-            now = t(ev["at"])
-            kind = ev["type"]
-            if kind == "stock_consumed":
-                m.on_hand -= ev["quantity_sheets"]
-            elif kind == "existing_purchase_approved":
-                m.pos[ev["purchase_id"]] = {"수량": float(ev["quantity_sheets"]), "도착": t(ev["expected_at"]),
-                                            "받음": False, "출처": "기존 발주"}
-            elif kind == "purchase_received":
-                m.pos.setdefault(ev["purchase_id"], {"수량": float(ev["quantity_sheets"]), "도착": now, "받음": False, "출처": "기존 발주"})
-                m.receive(ev["purchase_id"])
-            elif kind == "morning_check":
-                recs.append(run_check(m, ev, now, model, decide, tr))
-            else:
-                raise ValueError(f"모르는 이벤트 종류: {kind}")
-        return recs
+        recs = [apply(m, ev, model, decide, tr) for ev in events_of(spec)]
+        return [r for r in recs if r is not None]
 
 
 def extend_spec(spec: dict, path: Path) -> dict:
