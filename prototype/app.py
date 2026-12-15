@@ -48,6 +48,15 @@ USES = {   # 만든 파일을 반장이 어디에 바로 쓰는지
 }
 
 
+def why_now(v: dict, unit: str) -> str:
+    """승인 카드의 '왜 지금' 한 줄 — 관문 숫자로 코드가 쓴다 (AI 글은 요청서의 사유로 남김)."""
+    n = lambda x: f"{round(float(x), 1):g}"
+    cheap = min(v["공급처"], key=lambda s: (s["단가"], s["납기_일"]))
+    d = cheap["마감까지_일"]
+    due = f"{cheap['이름']} 주문 마감까지 {n(d)}일" if d >= 0 else f"{cheap['이름']} 주문 마감이 {n(-d)}일 지남"
+    return f"하루 {n(v['하루_사용'])}{unit}씩 쓰고 쓸 수 있는 재고는 {n(v['가용'])}{unit} — {n(v['소진까지_일'])}일 뒤 떨어집니다 ({v['단계']}). {due}."
+
+
 def when(s: str | datetime) -> str:
     d = datetime.fromisoformat(s) if isinstance(s, str) else s
     return f"{d:%m/%d}({DAYS[d.weekday()]}) {d:%H:%M}"
@@ -150,10 +159,12 @@ class Session:
         sups = self.w.suppliers(th) if self.scenario == "한주" else m.suppliers
         sp = next((s for s in sups if s.name == args.get("supplier") or s.id == args.get("supplier")), None)
         qty = int(args.get("quantity", 0))
-        plan = None
+        plan, why = None, ""
+        unit = "장" if self.scenario == "한주" else m.unit
         try:
             v = self.w.view(th, self.at(ev)) if self.scenario == "한주" else m.view(self.at(ev))
             plan = {"후보": v["발주안"], "추천_이유": (v["추천"] or {}).get("이유")}
+            why = why_now(v, unit)
         except Exception:
             pass
         self.answered.clear()
@@ -161,9 +172,9 @@ class Session:
             "이벤트": self.label(ev), "공급처": args.get("supplier"), "두께": th, "수량": qty,
             "단가": sp.unit_price if sp else None, "금액": qty * sp.unit_price if sp else None,
             "금액_표시": pl.won(qty * sp.unit_price) if sp else "", "납기_일": sp.lead_days if sp else None,
-            "도착": pl.arrival(self.at(ev), sp.lead_days) if sp else "", "사유": args.get("reason", ""),
+            "도착": pl.arrival(self.at(ev), sp.lead_days) if sp else "", "사유": args.get("reason", ""), "왜_지금": why,
             "발주안": plan, "원판": self.w.label(th) if self.scenario == "한주" else m.size,
-            "단위": "장" if self.scenario == "한주" else m.unit,
+            "단위": unit,
         }
         self.gauges = self.snapshot()
         self.answered.wait()

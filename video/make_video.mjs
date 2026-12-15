@@ -61,18 +61,17 @@ let browser, n = 0;
 const segs = [];
 const CAPTION_CSS = `
   html{zoom:1.2}
-  #cap{position:fixed;left:0;right:0;bottom:0;z-index:99999;background:rgba(15,23,42,.94);color:#f8fafc;
-       font:500 18px/1.5 Pretendard,sans-serif;padding:12px 28px 14px;display:flex;gap:14px;align-items:baseline;word-break:keep-all}
-  #cap b{flex:none;font-size:13px;font-weight:700;color:#86efac;letter-spacing:.02em}
+  #cap{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);max-width:88%;width:max-content;z-index:99999;
+       background:rgba(0,0,0,.6);color:#fff;font:500 18px/1.5 Pretendard,sans-serif;padding:6px 16px;border-radius:6px;
+       text-align:center;text-shadow:0 1px 2px rgba(0,0,0,.7);word-break:keep-all;pointer-events:none}
   #virt{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;background:#fef3c7;color:#92400e;font:700 13px Pretendard,sans-serif;
         padding:4px 10px;border-radius:6px}
-  body{padding-bottom:90px}`;
+`;
 async function caption(page, tag, text) {
   await page.evaluate(([tag, text]) => {
     let c = document.getElementById("cap");
     if (!c) { c = document.createElement("div"); c.id = "cap"; document.body.append(c); }
-    c.innerHTML = `<b></b><span></span>`;
-    c.querySelector("b").textContent = tag; c.querySelector("span").textContent = text;
+    c.textContent = text;   // 자막만 (장면 이름 tag 는 영상에 안 씀 — 코드에서 장면 구분용)
   }, [tag, text]);
 }
 

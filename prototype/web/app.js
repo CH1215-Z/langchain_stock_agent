@@ -3,7 +3,9 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const won = (n) => (n == null ? "" : Number(n).toLocaleString("ko-KR") + "원");
 // 화면에서는 쉬운 말로 (기록 jsonl 은 그대로): 신호등 글자는 색 점으로 보여 주므로 빼고, 문장마다 줄을 바꿈
-const plain = (t) => String(t ?? "").replace(/[\u{1F7E2}\u{1F7E1}\u{1F534}\u26AB]\uFE0F?\s?/gu, "")
+// 신호등 이모지는 화면의 색 점이 대신하므로 뺀다 — "충분(🟢)" 처럼 괄호에 든 것은 괄호째
+const plain = (t) => String(t ?? "").replace(/\s?\([\u{1F7E2}\u{1F7E1}\u{1F534}\u26AB]\uFE0F?\)/gu, "")
+  .replace(/[\u{1F7E2}\u{1F7E1}\u{1F534}\u26AB]\uFE0F?\s?/gu, "")
   .replace(/침묵/g, "알림 없음").replace(/주문 신규/g, "새 주문").replace(/주문 정정/g, "수정 주문")
   .replace(/(니다|습니다|했음|없음|바꿈)\.\s+/g, "$1.\n").replace(/\)\.\s+/g, ").\n");
 const sheets = (n) => (Number.isInteger(+n) ? String(n) : (Math.round(n * 10) / 10).toFixed(1));
@@ -116,7 +118,7 @@ function askCard(p, s) {
     <div class="money">${esc(p["금액_표시"])}</div>
     <dl><dt>도착</dt><dd>${esc(p["도착"])} (납기 ${p["납기_일"]}일)</dd>
       <dt>${u(p)}당</dt><dd>${won(p["단가"])}</dd>
-      <dt>비서 설명</dt><dd>${esc(plain(p["사유"]))}</dd></dl>
+      <dt>왜 지금</dt><dd>${esc(p["왜_지금"] || plain(p["사유"]))}</dd></dl>
     ${alts ? `<table class="alts"><thead><tr><th>공급처</th><th>수량</th><th>금액</th><th>도착</th><th>이유</th></tr></thead><tbody>${alts}</tbody></table>` : ""}
     <div class="ask-buttons">
       <button class="btn primary big-btn" type="button" data-decide="1">승인 — 발주 요청 보내기</button>
