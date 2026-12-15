@@ -68,10 +68,11 @@ function axis(c) {
   const marks = sups.map((s, i) => {
     const late = s["마감까지_일"] < 0;
     const short = s["이름"].split(" ")[0];
-    return `<span class="mark bottom ${late ? "late" : ""} ${s["마감까지_일"] / max < 0.12 ? "start" : ""}" style="left:${pos(Math.max(0, s["마감까지_일"]))};bottom:${-2 - i * 17}px"><i></i>${esc(short)} 마감${late ? " 지남" : ` ${days(s["마감까지_일"])}일`}</span>`;
+    return `<span class="mark bottom ${late ? "late" : ""} ${s["마감까지_일"] / max < 0.12 ? "start" : ""}" style="left:${pos(Math.max(0, s["마감까지_일"]))};bottom:${-i * 22}px"><i></i>${esc(short)} 마감${late ? " 지남" : ` ${days(s["마감까지_일"])}일`}</span>`;
   }).join("");
-  return `<div class="axis" style="margin-bottom:${(sups.length - 1) * 17}px" role="img" aria-label="오늘부터 ${esc(ig(c["원판"]))} 떨어질 때까지 ${days(end)}일, 공급처별 발주 마감 표시">
-    <div class="track"><div class="fill" style="width:${pos(end)}"></div></div>
+  const ticks = sups.map((s) => `<span class="tick ${s["마감까지_일"] < 0 ? "late" : ""}" style="left:${pos(Math.max(0, s["마감까지_일"]))}"></span>`).join("");
+  return `<div class="axis" style="margin-bottom:${(sups.length - 1) * 22}px" role="img" aria-label="오늘부터 ${esc(ig(c["원판"]))} 떨어질 때까지 ${days(end)}일, 공급처별 발주 마감 표시">
+    <div class="track"><div class="fill" style="width:${pos(end)}"></div></div>${ticks}
     <span class="mark" style="left:0"><i></i></span>
     <span class="mark end" style="left:${pos(end)}">떨어짐 ${days(end)}일<i></i></span>${marks}</div>`;
 }

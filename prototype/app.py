@@ -319,7 +319,7 @@ def options() -> dict:
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):      # 폴링 로그로 터미널이 넘치지 않게
-        if "/api/state" not in (args[0] if args else ""):
+        if "/api/state" not in (str(args[0]) if args else ""):
             super().log_message(fmt, *args)
 
     def send(self, code: int, body: bytes, ctype: str):
@@ -337,7 +337,7 @@ class Handler(BaseHTTPRequestHandler):
         p = (base / unquote(rel)).resolve()
         if base.resolve() not in p.parents or not p.is_file():
             return self.send(404, b"not found", "text/plain")
-        ctype = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
+        ctype = "font/woff2" if p.suffix == ".woff2" else mimetypes.guess_type(p.name)[0] or "application/octet-stream"
         if p.suffix in (".md", ".csv", ".js", ".css", ".html"):
             ctype = {".md": "text/markdown", ".csv": "text/csv", ".js": "text/javascript", ".css": "text/css",
                      ".html": "text/html"}[p.suffix] + "; charset=utf-8"
