@@ -45,6 +45,7 @@
 ## 작업 중 (시작할 때 한 줄 추가 → 바로 push, 끝나면 지우기 — `AGENTS.md` 2장)
 | 누구 (사람 / AI) | 무엇 | 건드리는 파일·폴더 | 브랜치 | 시작 |
 |---|---|---|---|---|
+| C / Claude Code | 반장 웹 화면 (실제 사용자용) | `prototype/app.py`(새), `prototype/web/`(새), `prototype/agent/morning.py`, `prototype/tests/`, `prototype/requirements.txt`, `.gitignore`, `README.md`, `prototype/README.md` | `c/web` | 12/15 |
 
 ## 지금 상태
 - B Windows D4 재현: 절약형 D1·D2 침묵 → D3 거절·보류 → D4 일반 납품처 마감 초과(−0.73일)로 긴급 납품처 23장·1,196,000원 재요청. 안정형 D1 긴급 15장, D2·D3 침묵, D4 긴급 14장.
