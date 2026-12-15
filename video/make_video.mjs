@@ -111,7 +111,7 @@ async function screen(name, tab, steps, { virtual = false, keepNotice = false } 
       if (s.next) await api("/api/next", {});          // 다른 탭에서 다음 일 진행
       if (s.select) await page.selectOption(...s.select);
       if (s.view) await page.click(`button[data-view][data-name^="${s.view}"]`);
-      if (s.show) { await page.evaluate((q) => document.querySelector(q)?.scrollIntoView({ behavior: "smooth", block: "center" }), s.show); await sleep(900); }
+      if (s.show) { await page.evaluate((q) => document.querySelector(q)?.scrollIntoView({ behavior: "smooth", block: "center" }), s.show); await sleep(500); }
       if (s.docScroll) await page.evaluate((y) => document.getElementById("viewer").scrollBy({ top: y, behavior: "smooth" }), s.docScroll);
       if (s.close) await page.evaluate(() => document.getElementById("viewer").close());
       if (s.scroll) await page.evaluate((y) => window.scrollTo({ top: y, behavior: "smooth" }), s.scroll);
@@ -177,8 +177,8 @@ async function main() {
 
     // 3. 새 주문 → 작업표
     await screen("새_주문", "오늘", [
-      { cap: ["정상 작동", "10:00 새 주문 파일이 들어옵니다 (주문서 변환기가 만든 csv)."], wait: 2.5 },
-      { click: "#next", wait: 2 },
+      { cap: ["정상 작동", "10:00 새 주문 파일이 들어옵니다 (주문서 변환기가 만든 csv)."], wait: 2 },
+      { click: "#next", wait: 1 },
     ]);
     await idle("W2");
     await screen("새_주문_결과", "오늘", [
@@ -187,13 +187,13 @@ async function main() {
     await screen("작업표", "주문서", [
       { cap: ["정상 작동", "비서가 주문을 읽고 현장 작업표와 Cutting Pro 가져오기 파일을 만들었습니다."], wait: 2 },
       { view: "작업표", cap: ["정상 작동", "작업표 — 재단 순서, 필요한 원판, 지금 재고로 충분한지. 출력해서 바로 씁니다."], wait: 6 },
-      { docScroll: 400, wait: 6 },
+      { docScroll: 400, wait: 4.5 },
     ]);
 
     // 4. 같은 주문 다시 저장 → 침묵
     await screen("중복", "기록", [
       { cap: ["침묵", "10:20 같은 주문 파일을 다시 저장했습니다."], wait: 2 },
-      { next: true, wait: 0.5 },
+      { next: true, wait: 0.3 },
       { cap: ["침묵", "내용이 같으니 중복 — 기록만 남기고 반장을 부르지 않습니다."], wait: 5 },
     ]);
     await idle("W3");
@@ -203,9 +203,9 @@ async function main() {
     await api("/api/next", {}); await pending("W5");
     await screen("거절", "오늘", [
       { cap: ["승인 요청", "화요일 아침 — 4.9일 남아 '곧 주문'. 싼 일반 납품처 25장 발주안을 올리고 반장의 답을 기다립니다."], wait: 8 },
-      { show: ".ask-buttons", wait: 4 },
-      { cap: ["거절", "반장이 거절하면 아무것도 보내지 않고 보류로 기록합니다."], wait: 2.5 },
-      { click: 'button[data-decide="0"]', wait: 1.5 },
+      { show: ".ask-buttons", wait: 2 },
+      { cap: ["거절", "반장이 거절하면 아무것도 보내지 않고 보류로 기록합니다."], wait: 1.5 },
+      { click: 'button[data-decide="0"]', wait: 0.8 },
     ]);
     await idle("W5 거절 후");
     await screen("거절_결과", "오늘", [
@@ -223,9 +223,9 @@ async function main() {
     await screen("다시_알림", "오늘", [
       { cap: ["다시 알림", "14:00 큰 새 주문(20장) — 1.6일 남아 '지금 주문'. 더 나빠졌을 때만 다시 묻습니다."], wait: 7 },
       { cap: ["다시 알림", "일반 납품처는 주문 마감이 지나, 하루 만에 오는 긴급 납품처 33장 · 1,716,000원을 제안합니다."], wait: 5 },
-      { show: ".ask-buttons", wait: 4 },
-      { cap: ["승인", "반장이 승인합니다."], wait: 1.5 },
-      { click: 'button[data-decide="1"]', wait: 1.5 },
+      { show: ".ask-buttons", wait: 2 },
+      { cap: ["승인", "반장이 승인합니다."], wait: 0.8 },
+      { click: 'button[data-decide="1"]', wait: 0.8 },
     ]);
     await idle("W7 승인 후");
     await screen("승인_결과", "오늘", [
@@ -236,7 +236,7 @@ async function main() {
     await screen("결과", "발주", [
       { cap: ["결과", "승인한 발주만 요청서가 됩니다 — 공급처·수량·금액·도착일. 그대로 공급처에 보냅니다."], wait: 2 },
       { view: "발주요청", wait: 7 },
-      { docScroll: 300, wait: 5 },
+      { docScroll: 300, wait: 3.5 },
       { close: true, cap: ["결과", "승인·거절 이력도 남고, 작업표 맨 아래에 발주 처리 한 줄이 붙습니다."], wait: 3 },
     ]);
 
@@ -251,7 +251,7 @@ async function main() {
     // 10. 매장 — 같은 비서, 다른 사용자 (가상)
     await screen("매장_바꾸기", "소개", [
       { cap: ["개인화 · 매장", "같은 비서를 동네 아이스크림 가게 점장에게 써 봅니다 (서브 시연, 가상 데이터)."], wait: 3 },
-      { select: ["#scenario", "매장"], wait: 3.5 },
+      { select: ["#scenario", "매장"], wait: 2.5 },
       { cap: ["개인화 · 매장", "호칭·품목·단위·목표가 사용자 정보에서 오고, 화면 글자도 '점장'으로 바뀝니다."], wait: 3 },
     ], { virtual: true });
     await idle("매장 시작");
@@ -259,7 +259,7 @@ async function main() {
     await api("/api/next", {}); await pending("매장 S2");
     await screen("매장_승인", "오늘", [
       { cap: ["개인화 · 매장", "토요일 아침 — 바닐라 4.5L 통이 '곧 주문'. 본사 정기 배송 15통 발주안을 점장에게 묻습니다."], wait: 7 },
-      { show: ".ask-buttons", wait: 3 },
+      { show: ".ask-buttons", wait: 2 },
       { cap: ["개인화 · 매장", "판단 규칙과 승인 흐름은 유리 공장과 같습니다. 데이터와 말만 바뀝니다."], wait: 5 },
     ], { virtual: true });
 
