@@ -50,6 +50,7 @@
 ## 작업 중 (시작할 때 한 줄 추가 → 바로 push, 끝나면 지우기 — `AGENTS.md` 2장)
 | 누구 (사람 / AI) | 무엇 | 건드리는 파일·폴더 | 브랜치 | 시작 |
 |---|---|---|---|---|
+| C / Claude Code | 서브 매장 시연(아이스크림 통·용기) 가상 데이터·실행 | `prototype/` (agent/morning.py·plan.py·offline_model.py·outlook.py, app.py, run.py, web/, tests/, 새 시연 파일), `README.md` | `main` | 12/15 |
 
 ## 지금 상태
 - B Windows D4 재현: 절약형 D1·D2 침묵 → D3 거절·보류 → D4 일반 납품처 마감 초과(−0.73일)로 긴급 납품처 23장·1,196,000원 재요청. 안정형 D1 긴급 15장, D2·D3 침묵, D4 긴급 14장.
