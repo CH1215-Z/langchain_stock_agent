@@ -119,6 +119,7 @@ async function screen(name, tab, scene, steps, { virtual = false, keepNotice = f
       if (s.select) { await page.selectOption(...s.select); await sleep(300); await page.evaluate(() => document.getElementById("toast")?.setAttribute("hidden", "")); }
       if (s.view) await page.click(`button[data-view][data-name^="${s.view}"]`);
       if (s.show) { await page.evaluate((q) => document.querySelector(q)?.scrollIntoView({ behavior: "smooth", block: "center" }), s.show); await sleep(500); }
+      if (s.top) { await page.evaluate(() => window.scrollTo({ top: 0, behavior: "smooth" })); await sleep(600); }   // 누른 뒤 맨 위로 — 다음 장면과 이어지게
       if (s.docScroll) await page.evaluate((y) => document.getElementById("viewer").scrollBy({ top: y, behavior: "smooth" }), s.docScroll);
       if (s.close) await page.evaluate(() => document.getElementById("viewer").close());
       if (s.wait) await sleep(s.wait * 1000);
@@ -212,7 +213,8 @@ async function main() {
       { cap: "화요일 아침 — 4.9일 남아 '곧 주문'. 싼 일반 납품처 25장 발주안을 올리고 반장의 답을 기다립니다.", wait: 9 },
       { show: ".ask-buttons", wait: 2 },
       { cap: "반장이 거절합니다. 승인 전에는 아무것도 나가지 않습니다.", wait: 1.5 },
-      { click: 'button[data-decide="0"]', wait: 0.8 },
+      { click: 'button[data-decide="0"]', wait: 0.2 },
+      { top: true, wait: 0.6 },
     ]);
     await idle("W5 거절 후");
     await screen("거절_결과", "오늘", S4, [
@@ -230,7 +232,8 @@ async function main() {
       { cap: "일반 납품처는 주문 마감이 지나, 하루 만에 오는 긴급 납품처 33장 · 1,716,000원을 제안합니다.", wait: 5.5 },
       { show: ".ask-buttons", wait: 2 },
       { cap: "반장이 승인합니다.", wait: 0.8 },
-      { click: 'button[data-decide="1"]', wait: 0.8 },
+      { click: 'button[data-decide="1"]', wait: 0.2 },
+      { top: true, wait: 0.6 },
     ]);
     await idle("W7 승인 후");
     await screen("승인_결과", "오늘", S5, [
