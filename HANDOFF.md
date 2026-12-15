@@ -69,7 +69,7 @@
 ## 작업 중 (시작할 때 한 줄 추가 → 바로 push, 끝나면 지우기 — `AGENTS.md` 2장)
 | 누구 (사람 / AI) | 무엇 | 건드리는 파일·폴더 | 브랜치 | 시작 |
 |---|---|---|---|---|
-| C / Claude Code | 작업표 문서 안 Cutting Pro 문구 → 재단 프로그램 | `prototype/agent/build.py` | main | 12/15 17:10 |
+| C / Claude Code | 작업표 문서 안 Cutting Pro 문구 → 재단 프로그램, 작업표 자막, 재촬영 | `prototype/agent/build.py`, `video/` | main | 12/15 17:10 |
 
 ## 지금 상태
 - B 주문서 변환 검증 완료: Windows OrderConvert 출력의 폭·높이·두께별 수량이 저장소 예제와 일치. 원본의 동일 규격 분할 입력으로 중복 의심 경고 4건이 있었고, 총 16개는 그대로 변환됨.
