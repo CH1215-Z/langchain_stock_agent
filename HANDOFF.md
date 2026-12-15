@@ -3,6 +3,7 @@
 > 작업을 시작할 때 `AGENTS.md`와 이 파일을 읽고, 시작하면 "작업 중" 표에 한 줄 추가(바로 push), 끝나면 그 줄을 지우고 맨 위 "기록"에 한 줄 + 아래 칸들을 고친다. (사람·모든 AI 공통)
 
 ## 기록 (최신이 위)
+- 2026-12-15 C/Claude Code: **반장 웹 화면** `cd prototype && python app.py` → 브라우저(추가 설치 없음). 맨 위에 누구의 어떤 수고를 줄이는지 + 비서가 한 일 숫자, 원판 신호등·소진일·공급처 마감, 발주 승인 요청 카드([승인]/[거절], 다른 공급처를 안 고른 이유), 주문서 csv·xlsx 올리기, 바로 쓸 결과물(작업표·Cutting Pro csv·발주 요청서) 보기·내려받기, '다음 일'로 시간 진행(한 주·아침 점검 4일, 성향·AI 바꾸기). 판단·계산은 기존 agent/ 그대로, 화면 결과 = run.py 결과(시험). 디자인은 ui-ux-pro-max 스킬. **ponytail 전체 점검** 고침 4건: 원판보다 큰 조각에 멈춤 → 확인할 줄로, 다른 사이트의 승인 위조 막기, 수정 주문의 같은 줄 삭제 표시, '처음부터' 때 옛 작업 멈춤. 남은 점검 의견: `demo/demo.py`가 prototype과 같은 일(원판 어림 등)을 따로 함 → B가 정리 여부 결정. 시험 45개 `ok`
 - 2026-12-15 B/Codex: B가 직접 촬영한 [D4 Windows 재현 녹화본](demo/D4_Windows_재현.mp4)(약 32초) 추가.
 - 2026-12-15 B/Codex: Windows Terminal에서 `python run.py --scenario 아침점검4일 --compare --model 대본` 재현. 한글·신호등 정상, `python tests/test_scenario.py` 결과 `ok`를 녹화 화면에서 확인.
 - 2026-12-14 C/Claude Code: **키·모델 설정 안내 PDF** `docs/15_키_모델_설정_안내.pdf`(2쪽, 원본 html) — 팀원용: 준비물, `setup_keys.py` 실제 화면, 그다음 명령, 바꾸는 법, 오류 문구별 할 일, 키 지킬 것. README "진짜 LLM으로"에 연결
@@ -45,7 +46,6 @@
 ## 작업 중 (시작할 때 한 줄 추가 → 바로 push, 끝나면 지우기 — `AGENTS.md` 2장)
 | 누구 (사람 / AI) | 무엇 | 건드리는 파일·폴더 | 브랜치 | 시작 |
 |---|---|---|---|---|
-| C / Claude Code | 반장 웹 화면 (실제 사용자용) | `prototype/app.py`(새), `prototype/web/`(새), `prototype/agent/morning.py`, `prototype/agent/week.py`, `prototype/agent/shop.py`, `prototype/agent/build.py`, `prototype/tests/`, `prototype/requirements.txt`, `.gitignore`, `README.md`, `prototype/README.md` | `c/web` | 12/15 |
 
 ## 지금 상태
 - B Windows D4 재현: 절약형 D1·D2 침묵 → D3 거절·보류 → D4 일반 납품처 마감 초과(−0.73일)로 긴급 납품처 23장·1,196,000원 재요청. 안정형 D1 긴급 15장, D2·D3 침묵, D4 긴급 14장.
@@ -85,6 +85,7 @@
 - [ ] `db/`에도 같은 기계 합치기 반영할지 (B·C) — 지금 DB 뷰는 기계 번호별로 셈. 최근 14일 숫자는 영향 없음
 
 ## 다음 할 일
+- **영상(B)은 반장 화면으로**: `python app.py` → 한 주 시연을 '다음 일'로 진행하며 승인·거절 장면, 바로 쓸 결과물 열기. 녹화 전 사용자 폴더 경로 정리는 나중에 한꺼번에(C·B)
 - **A 설명서**: `docs/12`(기술 부분)와 `docs/11`(실행 기록 7장면)을 재료로 10쪽 작성. ✏️ 칸 채우기 — 특히 6장 A가 쓴 AI 도구
 - **LangSmith 공개 링크 (B 또는 C, 사람 손)**: `docs/11` 장면 2·3·5·7 실행을 LangSmith 화면에서 Share → 공개 링크로 문서 링크 바꾸기 (지금 링크는 팀 로그인 필요). A 설명서·B 영상은 `docs/11` 장면 순서를 그대로 쓸 수 있음
 - B 영상: [D4 Windows 재현 녹화본](demo/D4_Windows_재현.mp4)의 00:23 이후를 후보로 사용. D3 거절, D4 재알림, 성향 비교표, 약 00:30의 시험 `ok`가 보임. 공개용 편집 시 사용자 폴더 경로를 가림.
