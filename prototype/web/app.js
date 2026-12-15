@@ -245,7 +245,7 @@ function render(s) {
   $("timeline").innerHTML = tl.length ? tl.map(entry).join("")
     : '<li class="ev silent"><div class="ev-verdict">아직 기록이 없습니다. \'오늘\' 탭에서 "다음 일"을 눌러 시간을 진행하세요.</div></li>';
   const files = s["파일"].slice().reverse();
-  $("files-order").innerHTML = list(files.filter((f) => f["종류"] !== "발주 요청서").map(fileItem), "아직 없음 — 주문이 오면 작업표와 Cutting Pro 가져오기 파일이 생깁니다.");
+  $("files-order").innerHTML = list(files.filter((f) => f["종류"] !== "발주 요청서").map(fileItem), "아직 없음 — 주문이 오면 작업표와 재단 프로그램용 파일이 생깁니다.");
   $("files-buy").innerHTML = list(files.filter((f) => f["종류"] === "발주 요청서").map(fileItem), "아직 없음 — 발주를 승인하면 공급처에 보낼 요청서가 생깁니다.");
   $("decisions").innerHTML = list(decisions(s), "아직 없음 — 비서가 발주 승인을 물으면 여기에 남습니다.");
 }
