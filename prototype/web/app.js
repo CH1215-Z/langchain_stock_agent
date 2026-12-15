@@ -2,7 +2,14 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const won = (n) => (n == null ? "" : Number(n).toLocaleString("ko-KR") + "원");
-const plain = (t) => String(t ?? "").replace(/침묵/g, "알림 없음");   // 화면에서는 쉬운 말로 (기록 jsonl 은 그대로)
+// 화면에서는 쉬운 말로 (기록 jsonl 은 그대로): 신호등 글자는 색 점으로 보여 주므로 빼고, 문장마다 줄을 바꿈
+const plain = (t) => String(t ?? "").replace(/[\u{1F7E2}\u{1F7E1}\u{1F534}\u26AB]\uFE0F?\s?/gu, "")
+  .replace(/침묵/g, "알림 없음").replace(/주문 신규/g, "새 주문").replace(/주문 정정/g, "수정 주문")
+  .replace(/(니다|습니다|했음|없음|바꿈)\.\s+/g, "$1.\n").replace(/\)\.\s+/g, ").\n");
+const sheets = (n) => (Number.isInteger(+n) ? String(n) : (Math.round(n * 10) / 10).toFixed(1));
+const DO = { "곧 주문": "싼 곳 발주 마감이 다가옵니다 — 마감 전에 발주하면 됩니다",
+             "지금 주문": "싼 곳 발주 마감이 지났습니다 — 빠른 곳으로 지금 발주해야 합니다",
+             "바닥": "가장 빠른 곳에 주문해도 떨어지기 전에 못 받습니다 — 작업 계획 조정이 필요합니다" };
 const days = (n) => (Math.round(n * 10) / 10).toFixed(1);
 const STAGE = { "충분": "충분", "곧 주문": "곧", "지금 주문": "지금", "바닥": "바닥" };
 const STAGE_WORD = { "충분": "넉넉함", "곧 주문": "곧 주문", "지금 주문": "지금 주문", "바닥": "이미 늦음" };
@@ -57,7 +64,7 @@ function axis(c) {
   const marks = sups.map((s, i) => {
     const late = s["마감까지_일"] < 0;
     const short = s["이름"].split(" ")[0];
-    return `<span class="mark bottom ${late ? "late" : ""}" style="left:${pos(Math.max(0, s["마감까지_일"]))};bottom:${-2 - i * 17}px"><i></i>${esc(short)} 마감${late ? " 지남" : ` ${days(s["마감까지_일"])}일`}</span>`;
+    return `<span class="mark bottom ${late ? "late" : ""} ${s["마감까지_일"] / max < 0.12 ? "start" : ""}" style="left:${pos(Math.max(0, s["마감까지_일"]))};bottom:${-2 - i * 17}px"><i></i>${esc(short)} 마감${late ? " 지남" : ` ${days(s["마감까지_일"])}일`}</span>`;
   }).join("");
   return `<div class="axis" style="margin-bottom:${(sups.length - 1) * 17}px" role="img" aria-label="오늘부터 원판이 떨어질 때까지 ${days(end)}일, 공급처별 발주 마감 표시">
     <div class="track"><div class="fill" style="width:${pos(end)}"></div></div>
@@ -66,23 +73,26 @@ function axis(c) {
 }
 function stockCard(c) {
   const k = STAGE[c["단계"]];
-  const incoming = c["입고_예정"].map((p) => `${p["수량"]}장 ${p["도착"]}`).join(", ");
+  const incoming = c["입고_예정"].map((p) => `${sheets(p["수량"])}장 ${p["도착"]}`).join(", ");
   const orders = Object.entries(c["주문별_원판"] || {}).map(([o, n]) => `${o} ${n}장`).join(", ");
   const rows = c["공급처"].map((s) => `<tr><td>${esc(s["이름"])}</td><td class="n">${s["납기_일"]}일</td><td class="n">${won(s["단가"])}</td>
       <td class="n ${s["마감_지남"] ? "late-text" : ""}">${s["마감_지남"] ? "지남 (" + days(s["마감까지_일"]) + "일)" : days(s["마감까지_일"]) + "일 남음"}</td></tr>`).join("");
   return `<article class="card sheet s-${k}">
     <div class="sheet-head"><span class="sheet-name">${esc(c["원판"])}</span>
       <span class="stage ${k}"><span class="dot" aria-hidden="true"></span>${esc(STAGE_WORD[c["단계"]])}</span></div>
+    <div class="sheet-body"><div>
     <div class="big"><strong>${days(c["소진까지_일"])}</strong><span>일 뒤 떨어짐</span></div>
     <ul class="facts">
-      <li>현재고 <b>${c["현재고"]}장</b></li><li>하루 <b>${days(c["하루_사용"])}장</b> 사용</li>
+      <li>현재고 <b>${sheets(c["현재고"])}장</b></li><li>하루 <b>${days(c["하루_사용"])}장</b> 사용</li>
       ${incoming ? `<li>입고 예정 <b>${esc(incoming)}</b></li>` : ""}
-      ${c["주문_보정"] ? `<li>진행 중 주문 몫 <b>−${days(c["주문_보정"])}장</b></li>` : ""}
+      ${c["주문_보정"] ? `<li>진행 중 주문 몫 <b>−${sheets(c["주문_보정"])}장</b></li>` : ""}
     </ul>
-    ${c["단계"] !== "충분" ? `<p class="action-line">${esc(c["조치"])}</p>` : ""}
+    ${c["단계"] !== "충분" ? `<p class="action-line">${esc(DO[c["단계"]] || c["조치"])}</p>` : ""}
+    </div><div>
     ${axis(c)}
     <table class="sup"><thead><tr><th>공급처</th><th>납기</th><th>장당</th><th>발주 마감</th></tr></thead><tbody>${rows}</tbody></table>
     ${orders ? `<p class="hint">진행 중 주문이 쓸 원판(어림): ${esc(orders)}</p>` : ""}
+    </div></div>
   </article>`;
 }
 
@@ -101,7 +111,7 @@ function askCard(p, s) {
     <div class="money">${esc(p["금액_표시"])}</div>
     <dl><dt>도착</dt><dd>${esc(p["도착"])} (납기 ${p["납기_일"]}일)</dd>
       <dt>장당</dt><dd>${won(p["단가"])}</dd>
-      <dt>비서 설명</dt><dd>${esc(p["사유"])}</dd></dl>
+      <dt>비서 설명</dt><dd>${esc(plain(p["사유"]))}</dd></dl>
     ${alts ? `<table class="alts"><thead><tr><th>공급처</th><th>수량</th><th>금액</th><th>도착</th><th>이유</th></tr></thead><tbody>${alts}</tbody></table>` : ""}
     <div class="ask-buttons">
       <button class="btn primary big-btn" type="button" data-decide="1">승인 — 발주 요청 보내기</button>
@@ -148,9 +158,10 @@ function render(s) {
   state = s;
   syncSetup(s);
   $("now").textContent = s["지금"];
-  $("profile-strip").innerHTML = `<span><b>${esc(s["성향"])}</b> · ${esc(s["성향_설명"])}</span>
-    <span class="who">사용자: ${esc(s["대상"])} · 목표: ${esc(s["목표"])}</span>
-    <span class="who">AI: ${esc(s["모델"] === "대본" ? "대본 모델 (연습용)" : s["모델"])}${s["기록"] ? " · LangSmith 기록 켜짐" : ""}</span>`;
+  const desc = s["성향_설명"].split("=").slice(1).join("=").trim() || s["성향_설명"];
+  $("profile-strip").innerHTML = [["사용자", s["대상"]], ["반장 성향", `${s["성향"]} — ${desc}`], ["목표", s["목표"]],
+    ["AI", (s["모델"] === "대본" ? "대본 모델 (연습용)" : s["모델"]) + (s["기록"] ? " · LangSmith 기록 켜짐" : "")]]
+    .map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join("");
   const tl = s["타임라인"];
   const calls = tl.filter((e) => e["승인"].length).length + (s["승인_대기"] ? 1 : 0);
   const quiet = tl.filter((e) => !e["깨움"] && ["아침 점검", "주문"].includes(e["종류"])).length;

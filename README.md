@@ -34,7 +34,7 @@ LangChain KR 「2026 LangChain Personal Agent Hackathon」 참가 작품 (Deep A
 | 폴더 | 내용 |
 |---|---|
 | `prototype/` | 제출할 Deep Agents 비서 (반장 화면 `app.py`·`web/`, 위 시연 3가지, 사용량 계산, 예측 오차, 시험). 대본 모델로 키 없이 실행 |
-| `demo/` | B의 데이터 데모(Cutting Pro 작업 기록·주문서로 사용량·예상 재고)와 아침 점검 시연 자료(`demo/morning_check/`) |
+| `demo/` | **초기 데모(참고용)** — B가 처음 만든 데이터 데모(작업 기록·주문서로 사용량·예상 재고). 기능은 모두 `prototype/`에 옮겨 합쳤고 제출 작품은 `prototype/`. 아침 점검 시연 입력(`demo/morning_check/`)은 prototype이 그대로 읽음 |
 | `db/` | 재고 비서 DB 설계 (Oracle DDL, 실제 작업 기록 데이터, 소진 예측 뷰) |
 | `docs/` | 대회 요약, 방향, 역할·일정, 규칙표, 기획(A) 답변, 사용량 예측 오차 |
 
