@@ -8,7 +8,7 @@ import csv
 import hashlib
 import json
 import math
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, replace
 from pathlib import Path
 
 from .io import read_grids
@@ -175,6 +175,19 @@ def _mixed(pieces: list[tuple[float, float]], W: float, H: float) -> int:
     return len(sheets)
 
 
+def fits(w: float, h: float, sheet_w: float, sheet_h: float, trim: float = 10, rotate: bool = True) -> bool:
+    """조각이 원판(가장자리 trim 뺌)에 들어가는지."""
+    W, H = sheet_w - 2 * trim, sheet_h - 2 * trim
+    return (w <= W and h <= H) or (rotate and h <= W and w <= H)
+
+
+def too_big(rows: list[Row], stock: dict[float, dict]) -> list[dict]:
+    """재고 원판보다 큰 줄 → 확인할 줄. 이런 줄은 원판 어림에서 빠진다 (주문서 오타이거나 더 큰 원판이 필요)."""
+    return [{"행": "-", "내용": f"{r.w:g}x{r.h:g} {r.t:g}T {r.qty}장 — 재고 원판 {stock[r.t]['폭']:g}x{stock[r.t]['높이']:g}보다 큼",
+             "처리": "원판 계산에서 빠짐 (치수 오타인지, 더 큰 원판이 필요한지 확인)"}
+            for r in rows if r.t in stock and not fits(r.w, r.h, stock[r.t]["폭"], stock[r.t]["높이"])]
+
+
 def sheets_needed(pieces: list[tuple[float, float]], sheet_w: float, sheet_h: float, trim: float = 10,
                   gap: float = 0, rotate: bool = True) -> int:
     """원판 수 어림 (prototype 의 sheets_needed 와 demo 의 sheet_plan 을 합침, 12/14).
@@ -245,8 +258,9 @@ def shortage(rows: list[Row], stock: dict[float, dict], margin: int | dict[float
     out = {}
     for t in sorted({r.t for r in rows if r.t}):
         m = margin.get(t, 0) if isinstance(margin, dict) else margin
-        pieces = [(r.w, r.h) for r in rows if r.t == t for _ in range(r.qty)]
         s = stock.get(t)
+        pieces = [(r.w, r.h) for r in rows if r.t == t and (not s or fits(r.w, r.h, s["폭"], s["높이"]))
+                  for _ in range(r.qty)]
         if not s:
             out[t] = {"필요": None, "재고": 0, "부족": None, "원판": None, "메모": "이 두께의 원판이 재고 목록에 없음"}
             continue
@@ -260,8 +274,13 @@ def diff(old: list[Row] | None, new: list[Row]) -> list[dict]:
     """줄 단위 변경점(같은 크기·두께·재질·비고 = 같은 줄)."""
     if old is None:
         return [{"변경": "신규", "줄": asdict(r)} for r in new]
-    o = {r.key(): r for r in old}
-    n = {r.key(): r for r in new}
+
+    def by_key(rows):          # 같은 줄(크기·두께·재질·비고)이 여러 번 나오면 수량을 더함 — 한 줄만 지워도 보이게
+        out: dict[tuple, Row] = {}
+        for r in rows:
+            out[r.key()] = replace(out[r.key()], qty=out[r.key()].qty + r.qty) if r.key() in out else r
+        return out
+    o, n = by_key(old), by_key(new)
     out = []
     for k, r in n.items():
         if k not in o:

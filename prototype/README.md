@@ -24,6 +24,7 @@
 Python 3.11 이상. 가상 환경 만드는 법(Windows·macOS)은 저장소 루트 `README.md` "바로 실행".
 ```
 pip install -r requirements.txt
+python app.py                                        # 반장 화면 (브라우저, http://localhost:8000) — 승인/거절·주문서 올리기·결과물 보기
 python run.py                                        # 키 없이: 대본 모델로 흐름 재생
 python setup_keys.py                                 # 처음 한 번: 키·기본 모델을 묻고 저장소 루트 .env 에 저장, 키 확인
 python run.py --model haiku                          # 진짜 LLM (haiku / sonnet / 대본 또는 전체 이름). 없으면 .env 의 AGENT_MODEL, 그것도 없으면 대본

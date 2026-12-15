@@ -89,7 +89,8 @@ class Session:
         self.pending: dict | None = None
         self.answer: bool | None = None
         self.answered = threading.Event()
-        self.busy, self.auto, self.error = False, False, None
+        self.busy, self.error, self.stopped = False, None, False
+        self.thread: threading.Thread | None = None
         self.uploads = 0
         self.lock = threading.Lock()
         self.gauges = self.snapshot()
@@ -149,7 +150,7 @@ class Session:
         }
         self.gauges = self.snapshot()
         self.answered.wait()
-        ok, self.pending = bool(self.answer), None
+        ok, self.pending = bool(self.answer) and not self.stopped, None
         return ok
 
     # ---- 한 칸 진행 --------------------------------------------------------------
@@ -199,7 +200,7 @@ class Session:
 
     def worker(self, until_end: bool):
         try:
-            while self.i < len(self.events):
+            while self.i < len(self.events) and not self.stopped:
                 self.step()
                 if not until_end:
                     break
@@ -216,8 +217,17 @@ class Session:
             if self.i >= len(self.events):
                 return "시연이 끝났습니다. '처음부터'를 누르세요."
             self.busy, self.error = True, None
-        threading.Thread(target=self.worker, args=(until_end,), daemon=True).start()
+        self.thread = threading.Thread(target=self.worker, args=(until_end,), daemon=True)
+        self.thread.start()
         return None
+
+    def stop(self, wait: float = 120):
+        """'처음부터' 전에: 돌던 작업을 멈추고(승인 대기는 거절로 풀고) 끝날 때까지 기다림 — 새 시연 폴더에 옛 결과가 섞이지 않게."""
+        self.stopped = True
+        if self.pending:
+            self.answer_pending(False)
+        if self.thread:
+            self.thread.join(wait)
 
     def answer_pending(self, ok: bool) -> str | None:
         if not self.pending:
@@ -324,7 +334,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(s.state() if s else {"시연": None})
         self.send(404, b"not found", "text/plain")
 
+    def local(self) -> bool:
+        """다른 웹사이트가 이 화면 대신 승인을 보내지 못하게 (CSRF·DNS 리바인딩): 이 PC 의 화면에서 온 요청만."""
+        hosts = ("localhost", "127.0.0.1")
+        origin = self.headers.get("Origin")
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
+        return host in hosts and (origin is None or urlparse(origin).hostname in hosts)
+
     def do_POST(self):
+        if not self.local():
+            return self.json({"오류": "이 PC 의 반장 화면에서 온 요청만 받습니다."}, 403)
         u = urlparse(self.path)
         n = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(n) if n else b""
@@ -332,8 +351,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if u.path == "/api/start":
                 a = json.loads(body or b"{}")
-                if s and s.pending:                  # 기다리던 작업 스레드를 풀어 줌
-                    s.answer_pending(False)
+                if s:
+                    s.stop()
                 S["s"] = Session(a.get("시연") or DEFAULT["시연"], a.get("성향") or DEFAULT["성향"], a.get("모델") or DEFAULT["모델"])
                 return self.json({"ok": True})
             if s is None:

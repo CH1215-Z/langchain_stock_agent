@@ -46,6 +46,7 @@ class Run:
         self.suppliers_path = root / "data" / "suppliers.json"
         self.actions: list[dict] = []     # 기록용: 실제로 실행된 바깥 행동 / 보류
         self.margin = shop.margins(profile, self.stock)   # 두께별 여유 장수
+        self.problems += shop.too_big(self.rows, self.stock)
 
 
 def card(profile: dict) -> str:

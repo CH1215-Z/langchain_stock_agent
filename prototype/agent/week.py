@@ -92,7 +92,8 @@ class Week:
             orders[self.pending[0]] = self.pending[1]
         out = {}
         for oid, rows in orders.items():
-            pieces = [(r.w, r.h) for r in rows if r.t == th for _ in range(r.qty)]
+            pieces = [(r.w, r.h) for r in rows if r.t == th and shop.fits(r.w, r.h, s["폭"], s["높이"])   # 큰 조각은 확인할 줄로
+                      for _ in range(r.qty)]
             if pieces:
                 out[oid] = shop.sheets_needed(pieces, s["폭"], s["높이"])
         return out
