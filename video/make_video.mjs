@@ -171,18 +171,21 @@ async function main() {
     // 2. 월 아침 — 충분하면 조용히
     await api("/api/next", {}); await idle("W1");
     await screen("월_아침", "오늘", [
-      { cap: ["정상 작동", "월요일 아침 9시 — 비서가 재고 전망을 계산했습니다. 5.9일 남아 충분하니 반장을 부르지 않습니다."], wait: 7 },
-      { click: 'a[data-tab="재고"]', cap: ["정상 작동", "하루 사용량과 남은 장수로 소진일을 계산하고, 공급처별 주문 마감을 막대에 표시합니다."], wait: 8 },
+      { cap: ["정상 작동", "월요일 아침 9시 — 비서가 재고 전망을 계산했습니다. 5.9일 남아 충분하니 반장을 부르지 않습니다."], wait: 6 },
+      { click: 'a[data-tab="재고"]', cap: ["정상 작동", "하루 사용량과 남은 장수로 소진일을 계산하고, 공급처별 주문 마감을 막대에 표시합니다."], wait: 7 },
     ]);
 
     // 3. 새 주문 → 작업표
     await screen("새_주문", "오늘", [
       { cap: ["정상 작동", "10:00 새 주문 파일이 들어옵니다 (주문서 변환기가 만든 csv)."], wait: 2.5 },
-      { click: "#next", wait: 2.5 },
+      { click: "#next", wait: 2 },
     ]);
     await idle("W2");
+    await screen("새_주문_결과", "오늘", [
+      { cap: ["정상 작동", "확인 끝 — 작업표를 만들었고, 원판은 충분해서 발주는 필요 없습니다."], wait: 5 },
+    ], { keepNotice: true });
     await screen("작업표", "주문서", [
-      { cap: ["정상 작동", "비서가 주문을 읽고 현장 작업표와 Cutting Pro 가져오기 파일을 만들었습니다."], wait: 3 },
+      { cap: ["정상 작동", "비서가 주문을 읽고 현장 작업표와 Cutting Pro 가져오기 파일을 만들었습니다."], wait: 2 },
       { view: "작업표", cap: ["정상 작동", "작업표 — 재단 순서, 필요한 원판, 지금 재고로 충분한지. 출력해서 바로 씁니다."], wait: 6 },
       { docScroll: 400, wait: 6 },
     ]);
@@ -202,9 +205,12 @@ async function main() {
       { cap: ["승인 요청", "화요일 아침 — 4.9일 남아 '곧 주문'. 싼 일반 납품처 25장 발주안을 올리고 반장의 답을 기다립니다."], wait: 8 },
       { show: ".ask-buttons", wait: 4 },
       { cap: ["거절", "반장이 거절하면 아무것도 보내지 않고 보류로 기록합니다."], wait: 2.5 },
-      { click: 'button[data-decide="0"]', wait: 3 },
+      { click: 'button[data-decide="0"]', wait: 1.5 },
     ]);
     await idle("W5 거절 후");
+    await screen("거절_결과", "오늘", [
+      { cap: ["거절", "거절 반영 — 발주는 보내지 않고 보류로 기록했습니다. 같은 단계에서는 다시 묻지 않습니다."], wait: 5 },
+    ], { keepNotice: true });
 
     // 6. 수정 주문 — 같은 단계라 다시 묻지 않음
     await api("/api/next", {}); await idle("W6");
@@ -219,20 +225,23 @@ async function main() {
       { cap: ["다시 알림", "일반 납품처는 주문 마감이 지나, 하루 만에 오는 긴급 납품처 33장 · 1,716,000원을 제안합니다."], wait: 5 },
       { show: ".ask-buttons", wait: 4 },
       { cap: ["승인", "반장이 승인합니다."], wait: 1.5 },
-      { click: 'button[data-decide="1"]', wait: 3 },
+      { click: 'button[data-decide="1"]', wait: 1.5 },
     ]);
     await idle("W7 승인 후");
+    await screen("승인_결과", "오늘", [
+      { cap: ["승인", "승인 반영 — 긴급 납품처로 발주 요청서를 보냈고, 작업표에도 처리 한 줄을 적었습니다."], wait: 5 },
+    ], { keepNotice: true });
 
     // 8. 결과 — 발주 요청서
     await screen("결과", "발주", [
       { cap: ["결과", "승인한 발주만 요청서가 됩니다 — 공급처·수량·금액·도착일. 그대로 공급처에 보냅니다."], wait: 2 },
       { view: "발주요청", wait: 7 },
       { docScroll: 300, wait: 5 },
-      { close: true, cap: ["결과", "승인·거절 이력도 남고, 작업표 맨 아래에 발주 처리 한 줄이 붙습니다."], wait: 5 },
+      { close: true, cap: ["결과", "승인·거절 이력도 남고, 작업표 맨 아래에 발주 처리 한 줄이 붙습니다."], wait: 3 },
     ]);
 
     // 9. 개인화 — 성향 비교
-    await card("성향_비교", 14, `
+    await card("성향_비교", 13, `
       <div class="tag">개인화 · 같은 한 주, 성향만 바꾸면</div>
       <h1 style="font-size:40px;margin-bottom:12px">반장 성향에 따라 언제, 어디에 주문할지가 달라집니다</h1>
       <table><tr><th></th><th>안정형 — 여유 2일, 빠른 곳 우선</th><th>절약형 — 여유 1일, 싼 곳 우선</th></tr>
@@ -243,7 +252,7 @@ async function main() {
     await screen("매장_바꾸기", "소개", [
       { cap: ["개인화 · 매장", "같은 비서를 동네 아이스크림 가게 점장에게 써 봅니다 (서브 시연, 가상 데이터)."], wait: 3 },
       { select: ["#scenario", "매장"], wait: 3.5 },
-      { cap: ["개인화 · 매장", "호칭·품목·단위·목표가 사용자 정보에서 오고, 화면 글자도 '점장'으로 바뀝니다."], wait: 4 },
+      { cap: ["개인화 · 매장", "호칭·품목·단위·목표가 사용자 정보에서 오고, 화면 글자도 '점장'으로 바뀝니다."], wait: 3 },
     ], { virtual: true });
     await idle("매장 시작");
     for (let i = 0; i < 2; i++) { await api("/api/next", {}); await idle(`매장 ${i}`); }
