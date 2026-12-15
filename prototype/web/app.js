@@ -49,6 +49,7 @@ function syncSetup(s) {
 async function restart() {
   const f = new FormData($("setup"));
   try {
+    seen.clear();
     await api("/api/start", { "시연": f.get("시연"), "성향": f.get("성향"), "모델": f.get("모델") });
     toast("처음부터 다시 시작했습니다.");
   } catch (e) { toast(e.message, true); }
@@ -120,20 +121,45 @@ function askCard(p, s) {
     <p class="ask-note">승인해야만 공급처로 요청서가 나갑니다. 거절하면 같은 단계에서는 다시 묻지 않고, 더 나빠질 때만 다시 알립니다.</p>
   </div>`;
 }
+// 오늘 탭: 조용한 상태와 비서의 마지막 알림 (승인 요청·오류는 위 알림 자리에 뜬다)
 function todo(s) {
-  if (s["오류"]) return `<div class="card ask urgent"><span class="ask-tag">문제가 생겼습니다</span><p>${esc(s["오류"])}</p></div>`;
-  if (s["승인_대기"]) return askCard(s["승인_대기"], s);
-  if (s["처리중"]) return `<div class="card working"><div class="spin" aria-hidden="true"></div><div><b>비서가 확인하는 중…</b>
-      <p class="hint">${s["모델"] === "대본" ? "연습용 대본 모델" : "Claude"}가 재고와 주문을 살펴보고 있습니다.</p></div></div>`;
   const last = s["타임라인"].find((e) => e["깨움"]);
   const bad = s["재고"].filter((c) => c["단계"] !== "충분");
   const done = s["진행"] >= s["전체"];
-  const head = bad.length
-    ? `<b>지금 따로 할 일은 없습니다.</b><p class="hint">${bad.map((c) => esc(c["원판"]) + " " + esc(STAGE_WORD[c["단계"]])).join(", ")} — 이미 알렸거나 거절한 단계라 더 나빠질 때만 다시 알립니다.</p>`
-    : `<b>지금 할 일 없음 — 원판이 넉넉합니다.</b><p class="hint">알릴 일이 생기면 여기에 승인 요청이 뜹니다.</p>`;
+  let head;
+  if (s["승인_대기"]) head = `<b>발주 승인을 기다리고 있습니다.</b><p class="hint">바로 위 알림에서 승인 또는 거절을 눌러 주세요.</p>`;
+  else if (done) head = `<b>시연이 끝났습니다.</b><p class="hint">'처음부터'로 다시 하거나 '이 비서는' 탭에서 성향을 바꿔 비교해 보세요.</p>`;
+  else if (bad.length) head = `<b>지금 따로 할 일은 없습니다.</b><p class="hint">${bad.map((c) => esc(c["원판"]) + " " + esc(STAGE_WORD[c["단계"]])).join(", ")} — 이미 알렸거나 거절한 단계라 더 나빠질 때만 다시 알립니다.</p>`;
+  else head = `<b>지금 할 일 없음 — 원판이 넉넉합니다.</b><p class="hint">알릴 일이 생기면 어느 화면에 있든 위에 승인 요청이 뜹니다.</p>`;
   return `<div class="card"><div class="quiet"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <div>${done ? "<b>시연이 끝났습니다.</b><p class=\"hint\">'처음부터'로 다시 하거나 성향을 바꿔 비교해 보세요.</p>" : head}</div></div>
+      <div>${head}</div></div>
     ${last ? `<div class="msg"><div class="msg-label">비서의 마지막 알림 · ${esc(last["시각"])}</div>${esc(plain(last["최종"]))}</div>` : ""}</div>`;
+}
+// 원판별 한 줄 요약 (자세히는 재고 전망 탭)
+function glance(s) {
+  return s["재고"].map((c) => { const k = STAGE[c["단계"]];
+    return `<a class="card glance-row s-${k}" href="#재고"><span class="stage ${k}"><span class="dot" aria-hidden="true"></span>${esc(STAGE_WORD[c["단계"]])}</span>
+      <span class="glance-name">${esc(c["원판"])}</span><span class="glance-days"><b>${days(c["소진까지_일"])}일</b> 뒤 떨어짐</span>
+      <span class="glance-stock">현재고 ${sheets(c["현재고"])}장</span></a>`; }).join("");
+}
+
+// ---------- 알림 (어느 탭에 있든 탭 바로 아래에 뜸) ----------
+const seen = new Set();
+const keyOf = (e) => `${e["시각"]}|${e["종류"]}|${e["설명"]}`;
+function notice(s) {
+  const out = [];
+  if (s["오류"]) out.push(`<div class="card ask urgent" role="alert"><span class="ask-tag">문제가 생겼습니다</span><p>${esc(s["오류"])}</p></div>`);
+  if (s["승인_대기"]) out.push(askCard(s["승인_대기"], s));
+  else if (s["처리중"]) out.push(`<div class="card working"><div class="spin" aria-hidden="true"></div><div><b>비서가 확인하는 중…</b>
+      <span class="hint">${s["모델"] === "대본" ? "연습용 대본 모델" : "Claude"}가 재고와 주문을 살펴보고 있습니다.</span></div></div>`);
+  else {
+    // 승인 없이 끝난 새 알림 (승인·거절한 건은 이미 본 것)
+    const e = s["타임라인"].find((x) => x["깨움"]);
+    if (e && !e["승인"].length && !seen.has(keyOf(e))) out.push(`<div class="card alert-new">
+      <div><div class="msg-label">비서의 새 알림 · ${esc(e["시각"])} ${esc(e["종류"])}</div><p>${esc(plain(e["최종"]))}</p></div>
+      <button class="btn ghost small" type="button" data-seen="${esc(keyOf(e))}">확인</button></div>`);
+  }
+  return out.join("");
 }
 
 // ---------- 기록 ----------
@@ -154,21 +180,43 @@ function entry(e) {
 }
 
 // ---------- 그리기 ----------
+function fileItem(f) {
+  return `<li><span><span class="file-kind">${esc(f["종류"])}</span>${esc(f["이름"])}<span class="file-use">${esc(f["쓰임"])}</span></span>
+      <button class="btn ghost small" type="button" data-view="${esc(f["주소"])}" data-name="${esc(f["이름"])}">보기</button></li>`;
+}
+const list = (items, empty) => (items.length ? items.join("") : `<li class="empty">${empty}</li>`);
+function decisions(s) {
+  return s["타임라인"].flatMap((e) => e["승인"].map((a) => {
+    const sent = (e["행동"] || []).find((x) => x["행동"] === "발주 요청 보냄" && x["공급처"] === a["공급처"]);
+    return `<li><span><span class="chip ${esc(a["결정"])}">${esc(a["결정"])}</span>${esc(a["공급처"])} ${a["수량"]}장${sent && sent["금액"] ? " · " + won(sent["금액"]) : ""}
+      <span class="file-use">${esc(e["시각"])} ${esc(e["종류"])} — ${esc(e["설명"])}</span></span></li>`;
+  }));
+}
 function render(s) {
   state = s;
   syncSetup(s);
   $("now").textContent = s["지금"];
+  const ai = s["모델"] === "대본" ? "대본 모델 (연습용)" : s["모델"];
+  $("who-top").textContent = `${s["성향"]} · ${ai}`;
   const desc = s["성향_설명"].split("=").slice(1).join("=").trim() || s["성향_설명"];
   $("profile-strip").innerHTML = [["사용자", s["대상"]], ["반장 성향", `${s["성향"]} — ${desc}`], ["목표", s["목표"]],
-    ["AI", (s["모델"] === "대본" ? "대본 모델 (연습용)" : s["모델"]) + (s["기록"] ? " · LangSmith 기록 켜짐" : "")]]
+    ["AI", ai + (s["기록"] ? " · LangSmith 기록 켜짐" : "")]]
     .map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join("");
   const tl = s["타임라인"];
   const calls = tl.filter((e) => e["승인"].length).length + (s["승인_대기"] ? 1 : 0);
   const quiet = tl.filter((e) => !e["깨움"] && ["아침 점검", "주문"].includes(e["종류"])).length;
   $("tally").innerHTML = [["처리한 일", tl.length], ["반장을 부른 횟수", calls, "hot"], ["조용히 넘긴 점검·주문", quiet],
     ["바로 쓸 문서", s["파일"].length]].map(([k, v, c]) => `<div class="${c || ""}"><dt>${k}</dt><dd>${v}</dd></div>`).join("");
-  $("stock").innerHTML = s["재고"].map(stockCard).join("");
+
+  // 알림: 내용이 바뀔 때만 다시 그림 (누르는 중인 버튼이 사라지지 않게)
+  const n = notice(s);
+  if (n !== notice.last) { $("notice").innerHTML = n; notice.last = n; }
+  $("badge").hidden = !s["승인_대기"];
+  document.title = (s["승인_대기"] ? "(승인 요청) " : "") + "떨어지기 전에 — 반장 화면";
+
   $("todo").innerHTML = todo(s);
+  $("glance").innerHTML = glance(s);
+  $("stock").innerHTML = s["재고"].map(stockCard).join("");
   const blocked = s["처리중"] || !!s["승인_대기"];
   const done = s["진행"] >= s["전체"];
   $("next").disabled = blocked || done;
@@ -176,13 +224,26 @@ function render(s) {
   $("next-hint").textContent = done ? `시연 끝 (${s["전체"]}개 일 모두 처리)`
     : `다음 (${s["진행"] + 1}/${s["전체"]}): ${s["다음"]["시각"]} ${s["다음"]["종류"]} — ${s["다음"]["설명"]}`;
   $("upload-box").hidden = !s["올리기"];
-  $("timeline").innerHTML = s["타임라인"].length ? s["타임라인"].map(entry).join("")
-    : '<li class="ev silent"><div class="ev-verdict">아직 기록이 없습니다. "다음 일"을 눌러 시간을 진행하세요.</div></li>';
-  $("files").innerHTML = s["파일"].length ? s["파일"].slice().reverse().map((f) =>
-    `<li><span><span class="file-kind">${esc(f["종류"])}</span>${esc(f["이름"])}<span class="file-use">${esc(f["쓰임"])}</span></span>
-      <button class="btn ghost small" type="button" data-view="${esc(f["주소"])}" data-name="${esc(f["이름"])}">보기</button></li>`).join("")
-    : '<li class="empty">아직 없음 — 주문이 오면 작업표, 승인하면 발주 요청서가 생깁니다.</li>';
+  $("upload-off").hidden = !!s["올리기"];
+  $("timeline").innerHTML = tl.length ? tl.map(entry).join("")
+    : '<li class="ev silent"><div class="ev-verdict">아직 기록이 없습니다. \'오늘\' 탭에서 "다음 일"을 눌러 시간을 진행하세요.</div></li>';
+  const files = s["파일"].slice().reverse();
+  $("files-order").innerHTML = list(files.filter((f) => f["종류"] !== "발주 요청서").map(fileItem), "아직 없음 — 주문이 오면 작업표와 Cutting Pro 가져오기 파일이 생깁니다.");
+  $("files-buy").innerHTML = list(files.filter((f) => f["종류"] === "발주 요청서").map(fileItem), "아직 없음 — 발주를 승인하면 공급처에 보낼 요청서가 생깁니다.");
+  $("decisions").innerHTML = list(decisions(s), "아직 없음 — 비서가 발주 승인을 물으면 여기에 남습니다.");
 }
+
+// ---------- 탭 ----------
+const PAGES = ["오늘", "재고", "주문서", "발주", "기록", "소개"];
+function route() {
+  const want = decodeURIComponent(location.hash.slice(1));
+  const page = PAGES.includes(want) ? want : "오늘";
+  document.querySelectorAll("section.page").forEach((p) => (p.hidden = p.dataset.page !== page));
+  document.querySelectorAll(".tabs a").forEach((a) => (a.dataset.tab === page ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+}
+window.addEventListener("hashchange", () => { route(); window.scrollTo(0, 0); });
+route();
+
 async function poll() {
   clearTimeout(timer);
   try {
@@ -252,6 +313,8 @@ async function upload(file) {
 document.addEventListener("click", (ev) => {
   const d = ev.target.closest("[data-decide]");
   if (d) { document.querySelectorAll("[data-decide]").forEach((b) => (b.disabled = true)); return act("/api/decide", { "승인": d.dataset.decide === "1" }); }
+  const k = ev.target.closest("[data-seen]");
+  if (k) { seen.add(k.dataset.seen); notice.last = null; return state && render(state); }
   const v = ev.target.closest("[data-view]");
   if (v) return view(v.dataset.view, v.dataset.name);
 });
