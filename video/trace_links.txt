@@ -1,3 +1,3 @@
 sonnet W7 (승인 전·후)
-https://smith.langchain.com/public/bc0d8859-751d-4dbf-bf10-c849a90ba4c8/r
-https://smith.langchain.com/public/c98b837c-a0bf-461d-9e1d-361d3f23fdde/r
+https://smith.langchain.com/public/2f608219-7b21-4fd2-8e85-99375ba109df/r
+https://smith.langchain.com/public/6ac17069-e3ac-4531-aaf3-c8f82df20dc6/r
