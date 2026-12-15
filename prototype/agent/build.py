@@ -165,7 +165,7 @@ def make_tools(run: Run):
                       "| 행 | 내용 | 처리 |", "|---|---|---|"]
             lines += [f"| {p['행']} | {p['내용']} | {p['처리']} |" for p in run.problems]
         lines += ["", "## 알릴 것", "", notes.strip(), "",
-                  f"> 원판 수는 어림입니다. 실제 배치·절단선은 Cutting Pro 최적화로 만드세요(같이 만든 `주문_{run.oid}.csv`를 주문 편집 → 주문서 가져오기로 읽으면 됩니다)."]
+                  f"> 원판 수는 어림입니다. 실제 배치·절단선은 재단 프로그램의 최적화로 만드세요(같이 만든 `주문_{run.oid}.csv`를 재단 프로그램의 주문서 가져오기로 읽으면 다시 입력할 필요가 없습니다)."]
         run.out.mkdir(exist_ok=True)
         p = run.out / f"작업표_{run.oid}.md"
         p.write_text("\n".join(lines), "utf-8")
@@ -176,7 +176,7 @@ def make_tools(run: Run):
             w.writerow(["수량", "폭", "높이", "두께", "고객", "주문", "재질", "비고", "랙", "조각번호"])
             for r in rows:
                 w.writerow([r.qty, f"{r.w:g}", f"{r.h:g}", f"{r.t:g}" if r.t else "", r.customer, r.order, r.material, r.note, r.rack, r.piece])
-        return f"작업표 저장: {shown(run, p)}, Cutting Pro 가져오기용: {shown(run, c)}"
+        return f"작업표 저장: {shown(run, p)}, 재단 프로그램용 파일: {shown(run, c)}"
 
     @tool
     def plan_purchase() -> str:
