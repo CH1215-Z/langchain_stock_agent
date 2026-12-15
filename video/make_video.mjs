@@ -60,10 +60,11 @@ const pending = (w) => until((s) => s["승인_대기"], w);
 let browser, n = 0;
 const segs = [];
 const CAPTION_CSS = `
-  html{zoom:1.2}
+  html{zoom:1.1}
   #cap{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);max-width:88%;width:max-content;z-index:99999;
        background:rgba(0,0,0,.6);color:#fff;font:500 18px/1.5 Pretendard,sans-serif;padding:6px 16px;border-radius:6px;
        text-align:center;text-shadow:0 1px 2px rgba(0,0,0,.7);word-break:keep-all;pointer-events:none}
+  body{padding-bottom:160px}   /* 아래 버튼을 자막 위로 올려 보일 수 있게 */
   #virt{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;background:#fef3c7;color:#92400e;font:700 13px Pretendard,sans-serif;
         padding:4px 10px;border-radius:6px}
 `;
@@ -110,6 +111,8 @@ async function screen(name, tab, steps, { virtual = false, keepNotice = false } 
       if (s.next) await api("/api/next", {});          // 다른 탭에서 다음 일 진행
       if (s.select) await page.selectOption(...s.select);
       if (s.view) await page.click(`button[data-view][data-name^="${s.view}"]`);
+      if (s.show) { await page.evaluate((q) => document.querySelector(q)?.scrollIntoView({ behavior: "smooth", block: "center" }), s.show); await sleep(900); }
+      if (s.docScroll) await page.evaluate((y) => document.getElementById("viewer").scrollBy({ top: y, behavior: "smooth" }), s.docScroll);
       if (s.close) await page.evaluate(() => document.getElementById("viewer").close());
       if (s.scroll) await page.evaluate((y) => window.scrollTo({ top: y, behavior: "smooth" }), s.scroll);
       if (s.wait) await sleep(s.wait * 1000);
@@ -159,19 +162,17 @@ async function main() {
     console.log(`모델: ${st["모델"] ?? MODEL}`);
 
     // 1. 사용자와 문제
-    await card("사용자와_문제", 13, `
+    await card("사용자와_문제", 8, `
       <div class="tag">사용자와 문제</div>
       <h1>떨어지기 전에</h1>
-      <p>유리 공장 현장 반장의 원판 재고·발주 비서</p>
-      <p>원판이 떨어지면 재단이 멈춥니다. 반장은 매일 남은 장수를 세고,<br>언제 떨어질지, 어디에 언제까지 주문해야 하는지 계산합니다.</p>
-      <p>이 계산을 비서가 대신하고, 발주는 반장이 승인할 때만 나갑니다.</p>
+      <p>원판이 떨어지면 재단이 멈춥니다. 유리 공장 반장이 매일 하던 재고 계산을 비서가 대신하고,<br>발주는 반장이 승인할 때만 나갑니다.</p>
       <p class="s">하루 사용량은 실제 작업 기록(5T 3353×2134, 가동일 하루 6.11장) · 재고·주문·공급처는 가상</p>`);
 
     // 2. 월 아침 — 충분하면 조용히
     await api("/api/next", {}); await idle("W1");
     await screen("월_아침", "오늘", [
-      { cap: ["정상 작동", "월요일 아침 9시 — 비서가 재고 전망을 계산했습니다. 5.9일 남아 충분하니 반장을 부르지 않습니다."], wait: 6 },
-      { click: 'a[data-tab="재고"]', cap: ["정상 작동", "하루 사용량과 남은 장수로 소진일을 계산하고, 공급처별 주문 마감을 막대에 표시합니다."], wait: 7 },
+      { cap: ["정상 작동", "월요일 아침 9시 — 비서가 재고 전망을 계산했습니다. 5.9일 남아 충분하니 반장을 부르지 않습니다."], wait: 7 },
+      { click: 'a[data-tab="재고"]', cap: ["정상 작동", "하루 사용량과 남은 장수로 소진일을 계산하고, 공급처별 주문 마감을 막대에 표시합니다."], wait: 8 },
     ]);
 
     // 3. 새 주문 → 작업표
@@ -182,7 +183,8 @@ async function main() {
     await idle("W2");
     await screen("작업표", "주문서", [
       { cap: ["정상 작동", "비서가 주문을 읽고 현장 작업표와 Cutting Pro 가져오기 파일을 만들었습니다."], wait: 3 },
-      { view: "작업표", cap: ["정상 작동", "작업표 — 재단 순서, 필요한 원판, 지금 재고로 충분한지. 출력해서 바로 씁니다."], wait: 8 },
+      { view: "작업표", cap: ["정상 작동", "작업표 — 재단 순서, 필요한 원판, 지금 재고로 충분한지. 출력해서 바로 씁니다."], wait: 6 },
+      { docScroll: 400, wait: 6 },
     ]);
 
     // 4. 같은 주문 다시 저장 → 침묵
@@ -197,7 +199,8 @@ async function main() {
     await api("/api/next", {}); await idle("W4");
     await api("/api/next", {}); await pending("W5");
     await screen("거절", "오늘", [
-      { cap: ["승인 요청", "화요일 아침 — 4.9일 남아 '곧 주문'. 싼 일반 납품처 25장 발주안을 올리고 반장의 답을 기다립니다."], wait: 9.5 },
+      { cap: ["승인 요청", "화요일 아침 — 4.9일 남아 '곧 주문'. 싼 일반 납품처 25장 발주안을 올리고 반장의 답을 기다립니다."], wait: 8 },
+      { show: ".ask-buttons", wait: 4 },
       { cap: ["거절", "반장이 거절하면 아무것도 보내지 않고 보류로 기록합니다."], wait: 2.5 },
       { click: 'button[data-decide="0"]', wait: 3 },
     ]);
@@ -212,8 +215,9 @@ async function main() {
     // 7. 큰 주문 — 더 나빠져 다시 알림 → 승인
     await api("/api/next", {}); await pending("W7");
     await screen("다시_알림", "오늘", [
-      { cap: ["다시 알림", "14:00 큰 새 주문(20장) — 1.6일 남아 '지금 주문'. 더 나빠졌을 때만 다시 묻습니다."], wait: 6 },
-      { cap: ["다시 알림", "일반 납품처는 주문 마감이 지나, 하루 만에 오는 긴급 납품처 33장 · 1,716,000원을 제안합니다."], wait: 7 },
+      { cap: ["다시 알림", "14:00 큰 새 주문(20장) — 1.6일 남아 '지금 주문'. 더 나빠졌을 때만 다시 묻습니다."], wait: 7 },
+      { cap: ["다시 알림", "일반 납품처는 주문 마감이 지나, 하루 만에 오는 긴급 납품처 33장 · 1,716,000원을 제안합니다."], wait: 5 },
+      { show: ".ask-buttons", wait: 4 },
       { cap: ["승인", "반장이 승인합니다."], wait: 1.5 },
       { click: 'button[data-decide="1"]', wait: 3 },
     ]);
@@ -222,12 +226,13 @@ async function main() {
     // 8. 결과 — 발주 요청서
     await screen("결과", "발주", [
       { cap: ["결과", "승인한 발주만 요청서가 됩니다 — 공급처·수량·금액·도착일. 그대로 공급처에 보냅니다."], wait: 2 },
-      { view: "발주요청", wait: 9 },
+      { view: "발주요청", wait: 7 },
+      { docScroll: 300, wait: 5 },
       { close: true, cap: ["결과", "승인·거절 이력도 남고, 작업표 맨 아래에 발주 처리 한 줄이 붙습니다."], wait: 5 },
     ]);
 
     // 9. 개인화 — 성향 비교
-    await card("성향_비교", 20, `
+    await card("성향_비교", 14, `
       <div class="tag">개인화 · 같은 한 주, 성향만 바꾸면</div>
       <h1 style="font-size:40px;margin-bottom:12px">반장 성향에 따라 언제, 어디에 주문할지가 달라집니다</h1>
       <table><tr><th></th><th>안정형 — 여유 2일, 빠른 곳 우선</th><th>절약형 — 여유 1일, 싼 곳 우선</th></tr>
@@ -244,19 +249,20 @@ async function main() {
     for (let i = 0; i < 2; i++) { await api("/api/next", {}); await idle(`매장 ${i}`); }
     await api("/api/next", {}); await pending("매장 S2");
     await screen("매장_승인", "오늘", [
-      { cap: ["개인화 · 매장", "토요일 아침 — 바닐라 4.5L 통이 '곧 주문'. 본사 정기 배송 15통 발주안을 점장에게 묻습니다."], wait: 8 },
+      { cap: ["개인화 · 매장", "토요일 아침 — 바닐라 4.5L 통이 '곧 주문'. 본사 정기 배송 15통 발주안을 점장에게 묻습니다."], wait: 7 },
+      { show: ".ask-buttons", wait: 3 },
       { cap: ["개인화 · 매장", "판단 규칙과 승인 흐름은 유리 공장과 같습니다. 데이터와 말만 바뀝니다."], wait: 5 },
     ], { virtual: true });
 
     // 11. 추적
-    await card("추적", 14, `
+    await card("추적", 10, `
       <div class="tag">통제·추적</div>
       <h1 style="font-size:40px;margin-bottom:14px">모든 판단과 행동을 기록합니다</h1>
       <p style="font-size:20px">이벤트마다 입력 → 관문 판정 → 도구 호출 → 승인 결정 → 발주·보류 → 최종 말 (jsonl + LangSmith)</p>
       ${traceImg ? `<img style="margin-top:16px;max-height:400px;object-fit:cover;object-position:top" src="data:image/png;base64,${traceImg}">` : ""}`);
 
     // 12. 마무리
-    await card("마무리", 9, `
+    await card("마무리", 6, `
       <div class="tag">2026 LangChain Personal Agent Hackathon</div>
       <h1>떨어지기 전에</h1>
       <p>Deep Agents(create_deep_agent) · 발주는 interrupt_on 승인 뒤에만 · 계산은 코드, 말은 AI</p>
