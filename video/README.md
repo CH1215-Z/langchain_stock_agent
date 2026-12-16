@@ -1,12 +1,12 @@
-# 3분 시연 영상 — 자동 촬영 (최종 베이스, A 결정 12/15)
+# 3분 시연 영상 — 자동 촬영
 
 반장 화면(`prototype/app.py`)을 실제로 진행하면서 자동으로 찍습니다. **지금 `3분_시연.mp4`는 Sonnet 실행본(2분 38초)** 입니다.
-코드나 지시문을 고치면 명령 하나로 다시 찍습니다. 배경음·편집은 B.
+코드나 지시문을 고치면 명령 하나로 다시 찍습니다.
 
 ```
 node video/make_video.mjs --model sonnet     # 제출용 — 촬영한 W7 실행을 LangSmith 에서 공개하고 그 화면을 넣음
-node video/make_video.mjs --model haiku      # 개발 확인용
-node video/make_video.mjs --model 대본        # 키 없이 흐름만
+node video/make_video.mjs --model haiku      # 더 싼 모델로 확인
+node video/make_video.mjs --model 대본        # 키 없이 흐름만 (시험용 고정 모델)
 ```
 필요: Node + Playwright(`npm i playwright`, 크로미움), ffmpeg, `prototype/.env` 키(진짜 모델일 때). 약 10분.
 공개한 LangSmith 링크는 `trace_links.txt` (로그인 없이 열림, 기록 안은 가상 데이터·회사명 없음).
@@ -24,16 +24,8 @@ node video/make_video.mjs --model 대본        # 키 없이 흐름만
 | 2:22 | SCENE 8 · 모든 판단을 기록 | 이번 촬영의 W7 LangSmith 공개 화면 → 마무리 |
 
 자막은 화면 아래 전용 띠(왼쪽 위 장면 이름표 + 가운데 자막). 앱 화면·문서 창은 띠 위에만 보임. AI가 생각하는 시간은 잘라 냄.
-A 피드백(`A_영상_검수_피드백.md`) 4건 반영.
-자막은 처음 보는 사람이 알아듣게 씀 — 원판이 무엇인지부터 설명하고, 내부 이름(주문서 변환기, Cutting Pro, 관문, 소진일)은 쓰지 않음. Cutting Pro라는 이름은 설명서(docs/12)에만.
-
-## B 초안에서 고친 점
-- 화면 오른쪽 위 모델이 '대본 모델(연습용)' → 진짜 Claude(지금 Haiku, 제출 때 Sonnet)
-- '같은 주문은 조용히' 카드와 화면이 다르던 것 → 실제로 같은 주문 다시 저장(W3) 장면을 찍음. 거절 후 침묵(W6)은 따로
-- 성향 비교 카드에서 'Windows 이모지 깨짐' 같은 내부 메모와 명령창 출력 빼고 표 하나로
-- 큰 주문(W7) 화면이 두 번 나오던 것 → 한 주를 시간 순서대로 한 번만
-- 추적 장면에 실제 LangSmith 실행 화면
+자막은 처음 보는 사람이 알아듣게 씀 — 원판이 무엇인지부터 설명하고, 내부 이름(주문서 변환기, Cutting Pro, 관문, 소진일)은 쓰지 않음. 
 
 ## 알려진 점
 - 자막·카드 문구는 `make_video.mjs` 안에 있음. 숫자가 바뀌면(규칙 변경) 카드 2장(`COMPARE`, 자막의 25장·33장·15통)을 같이 고침
-- 소리 없음 (자막만). 배경음·목소리는 B 편집에서
+- 소리 없음 (자막만)
