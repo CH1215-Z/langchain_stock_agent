@@ -17,7 +17,7 @@ const ROOT = path.resolve(HERE, "..");
 const PROTO = path.join(ROOT, "prototype");
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const MODEL = arg("model", "대본");
-const OUT = path.resolve(arg("out", path.join(HERE, "3분_시연.mp4")));
+const OUT = path.resolve(arg("out", path.join(HERE, "팀작업", "3분_시연_자막본.mp4")));   // 대표 영상 video/3분_시연.mp4 (A 음성·자막)은 덮어쓰지 않음
 const TRACE = arg("trace", MODEL === "대본" ? "https://smith.langchain.com/public/2f97f86c-bc67-42fb-aeee-4b0f8d296170/r" : "auto");
 const TESTS = arg("tests", "47");
 const PORT = 8765, BASE = `http://127.0.0.1:${PORT}`;

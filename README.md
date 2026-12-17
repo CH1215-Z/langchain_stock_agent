@@ -9,7 +9,7 @@ LangChain KR 「2026 LangChain Personal Agent Hackathon」 참가 작품 (Deep A
 | 무엇 | 어디 |
 |---|---|
 | **설명서 (10쪽)** | [`docs/떨어지기_전에_10쪽_설명서_Docs.pdf`](docs/떨어지기_전에_10쪽_설명서_Docs.pdf) |
-| **3분 시연 영상** | [`video/3분_시연.mp4`](video/3분_시연.mp4) — 반장 화면을 Claude Sonnet 5.5로 실제로 돌리며 찍음 |
+| **3분 시연 영상** | [`video/3분_시연.mp4`](video/3분_시연.mp4) (2분 58초, 음성·자막) — 반장 화면을 Claude Sonnet 5.5로 실제로 돌리며 찍음 |
 | **핵심 실행 기록 7장면** | [`docs/11_핵심_실행_기록.md`](docs/11_핵심_실행_기록.md) — 최종 Sonnet 5.5, 장면마다 LangSmith 공개 링크(로그인 없이 열림), 원본 기록 [`docs/기록/`](docs/기록/) |
 | **바로 실행 (키 없이)** | 아래 [바로 실행](#바로-실행-키-없이) — `python app.py` 반장 화면, `python tests/test_scenario.py` 시험 47개 |
 | 사용량 예측 오차 | [`docs/10_사용량_예측_오차.md`](docs/10_사용량_예측_오차.md) — 실제 작업 기록으로 되짚어 본 평균의 한계 |
