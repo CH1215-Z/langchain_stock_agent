@@ -86,6 +86,7 @@
 ## 작업 중 (시작할 때 한 줄 추가 → 바로 push, 끝나면 지우기 — `AGENTS.md` 2장)
 | 누구 (사람 / AI) | 무엇 | 건드리는 파일·폴더 | 브랜치 | 시작 |
 |---|---|---|---|---|
+| C / Claude Code | 설명서 A판에 B 수정 반영 + 9쪽 CLI 문장 빼기 (C 결정: A판 제출) | `docs/떨어지기_전에_10쪽_설명서_Docs.pdf`·`_PPT.pdf`·`_PPT.pptx` | main | 12/17 |
 
 ## 지금 상태
 - B 설명서 편집용: [Docs B 수정본 DOCX](docs/떨어지기_전에_10쪽_설명서_Docs_B수정본.docx). Word와 Google Docs에서 편집할 수 있으며, PDF와 페이지 배치에 차이가 있음.
