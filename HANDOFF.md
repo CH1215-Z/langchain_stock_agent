@@ -92,6 +92,7 @@
 ## 작업 중 (시작할 때 한 줄 추가 → 바로 push, 끝나면 지우기 — `AGENTS.md` 2장)
 | 누구 (사람 / AI) | 무엇 | 건드리는 파일·폴더 | 브랜치 | 시작 |
 |---|---|---|---|---|
+| C / Claude Code | 한 주 지시에 "확인할 줄 없으면 안 씀" + W7 링크 다시 | `prototype/agent/week.py`, `docs/11_핵심_실행_기록.md`, `docs/기록/`, `video/trace_links.txt`, 설명서 3종(링크 주소만) | main | 12/17 |
 
 ## 지금 상태
 - B 설명서 편집용: [Docs B 수정본 DOCX](docs/팀작업/떨어지기_전에_10쪽_설명서_Docs_B수정본.docx). Word와 Google Docs에서 편집할 수 있으며, PDF와 페이지 배치에 차이가 있음.
