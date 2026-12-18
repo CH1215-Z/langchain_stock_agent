@@ -8,6 +8,7 @@ LangChain KR 「2026 LangChain Personal Agent Hackathon」 참가 작품 (Deep A
 ## 제출물 바로가기
 | 무엇 | 어디 |
 |---|---|
+| **제출 고정 커밋** | [`146b343`](https://github.com/CH1215-Z/langchain_stock_agent/tree/146b343e01a69e2ae241506874d86f6a0df53e76) — 심사는 이 커밋 기준 (이후 커밋은 설명서에 이 해시를 넣은 것) |
 | **설명서 (10쪽)** | [`docs/떨어지기_전에_10쪽_설명서_Docs.pdf`](docs/떨어지기_전에_10쪽_설명서_Docs.pdf) |
 | **3분 시연 영상** | [`video/3분_시연.mp4`](video/3분_시연.mp4) (2분 58초, 음성·자막) — 반장 화면을 Claude Sonnet 5.5로 실제로 돌리며 찍음 |
 | **핵심 실행 기록 7장면** | [`docs/11_핵심_실행_기록.md`](docs/11_핵심_실행_기록.md) — 최종 Sonnet 5.5, 장면마다 LangSmith 공개 링크(로그인 없이 열림), 원본 기록 [`docs/기록/`](docs/기록/) |
